@@ -190,6 +190,19 @@ Frame headers, marker order, missing-value conventions and schema 7 are unchange
 - In an isolated test, cover quoted/comma/newline scenes, NaN/infinity, negative sentinel vs zero, extreme integer values, and alternating marker values across reused buffers. Compare against schema-7 formatting. Force producer rejection, queue saturation, write failure, drain and repeated reuse; verify buffers are never reused before consumption, and that statistics still run when frame admission fails.
 - Compare GameCore Update mean/P95/P99 and GC against PCMod 0003/0004 controls. A startup pool allocation and worker-side formatting cost are tradeoffs; neither total overhead nor absence of per-frame allocations is established until measured.
 
+### B.03 observed PCMod control result
+
+User-provided session `20261210-031401-23336` (1.40.8, Passive, PCMod + F8, schema 7, MVID `d48dabed-a180-4e1f-a2d1-0ced43920d3c`). Target frame rate 164, VSync 1, observed GameCore median 6.059 ms (~165 FPS). 79,174 frame rows, 66,283 GameCore rows, 42 columns; all 14 CSVs parse with consistent field counts. 79,831 writer rows match accepted/written/flush-confirmed; rejected, abandoned, unconfirmed and frame pool exhaustion all zero. Final stop event at 506.065 s. GameCore previous Update mean/P50/P95/P99/max 8.99/8/12/16/298 us; GameCore frame P95/P99 6.229/6.282 ms and seven intervals >=50 ms. Compared with the recorded 0004 control (24.02 us mean, 44 us P99), observed mean fell ~62.6%; not a matched repeated trial or a measurement of total observer cost. XR and thread allocation columns remain unavailable. Fault tests remain open.
+
+## B.04 (0006) — worker-side summaries
+
+Preserve schema 7, the 10 s summary cadence, final partial window, nearest-rank percentiles, means, GC deltas and scene-at-summary semantics. One active SummaryRecord plus seven spare/in-flight records bound percentile sample storage to 8 x 4096 doubles (256 KiB plus object overhead). A replacement is rented before transferring the old window to the writer; failed admission returns the old window, and pool exhaustion rejects the summary and reuses the active window. The worker sorts only the populated prefix and writes the same 15 columns; no Unity API is accessed. All frames contribute to mean and worst; percentile coverage is exactly min(frames, 4096) first samples, documented in session.txt (not an unbiased estimate if truncated). A dropped summary loses the interval, not the independent frame records; GC baselines advance as before. `summary_pool_capacity` and `summary_pool_exhausted` are added to writer-status.txt; exhaustion counts as a rejected record.
+
+- Repeat PCMod + F8 control with unchanged settings. Confirm all CSV headers and field counts, final summary, writer reconciliation and zero pool exhaustion/rejection under normal load.
+- Compare summary values against a reference nearest-rank sort of the first min(frames, 4096) unrounded samples (rounded frames.csv values allow rounding tolerance only); verify all-frame means, max and GC deltas. Test one sample, partial final window, reused buffers with a shorter prefix, >4096 samples, zero/missing CPU/GPU and quoted scenes. Summary windows may include multiple scenes.
+- Stress stalled worker, pool exhaustion, rejection, shutdown and injected I/O failure: no producer waits, no window reuse before worker release, no stale samples or double returns, all rejected/abandoned rows accounted for. These tests are still required.
+- Compare Update tail and per-summary spikes against 0005; do not expect a large mean improvement from a once-per-10-second operation. Total overhead remains unmeasured.
+
 ## Later-stage regression tests
 
 - Writer: bounded queue saturation, concurrent producers, ownership of sample buffers, CSV escaping/culture/missing cells, injected I/O failure, partial initialization, shutdown races and accepted/rejected/abandoned record accounting.

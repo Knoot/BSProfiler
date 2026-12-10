@@ -17,6 +17,10 @@ namespace BSProfiler
         private readonly BlockingCollection<Entry> _queue = new BlockingCollection<Entry>(QueueCapacity);
         private readonly ConcurrentQueue<FrameRecord> _framePool = new ConcurrentQueue<FrameRecord>();
         private long _framePoolExhausted;
+        // One active producer window plus seven spare/queued/worker windows.
+        private const int SummaryPoolCapacity = 8;
+        private readonly ConcurrentQueue<SummaryRecord> _summaryPool = new ConcurrentQueue<SummaryRecord>();
+        private long _summaryPoolExhausted;
         private readonly Thread _thread;
         private readonly List<StreamWriter> _streams = new List<StreamWriter>(13);
         private readonly object _admission = new object();
@@ -39,6 +43,8 @@ namespace BSProfiler
             {
                 for (int i = 0; i < FramePoolCapacity; i++)
                     _framePool.Enqueue(new FrameRecord(markerCount));
+                for (int i = 1; i < SummaryPoolCapacity; i++)
+                    _summaryPool.Enqueue(new SummaryRecord());
                 Directory.CreateDirectory(directory);
                 Open("frames.csv", frameHeader);
                 Open("incidents.csv", "start_ms,end_ms,scene,slow_frames,peak_frame,peak_frame_ms,peak_cpu_main_ms,peak_gpu_span_ms,peak_gc_alloc_bytes,threshold_ms");
@@ -91,7 +97,21 @@ namespace BSProfiler
 
         public bool Frame(FrameRecord frame) => Enqueue(new Entry(frame));
         public void Incident(string line) => Enqueue(1, line);
-        public void Summary(string line) => Enqueue(2, line);
+        public SummaryRecord? RentSummary()
+        {
+            if (_summaryPool.TryDequeue(out SummaryRecord summary)) return summary;
+            Interlocked.Increment(ref _summaryPoolExhausted);
+            Interlocked.Increment(ref _dropped);
+            return null;
+        }
+
+        public void ReturnSummary(SummaryRecord summary)
+        {
+            summary.Scene = "";
+            _summaryPool.Enqueue(summary);
+        }
+
+        public bool Summary(SummaryRecord summary) => Enqueue(new Entry(summary));
         public void Event(string line) => Enqueue(3, line);
         public void Callback(string line) => Enqueue(4, line);
         public void Allocation(string line) => Enqueue(5, line);
@@ -158,12 +178,15 @@ namespace BSProfiler
                                 entry.Frame.Serialize(frameLine);
                                 _streams[0].WriteLine(frameLine.ToString());
                             }
+                            else if (entry.Summary != null)
+                                _streams[2].WriteLine(entry.Summary.Serialize());
                             else _streams[entry.Kind].WriteLine(entry.Line);
                             Interlocked.Increment(ref _written);
                         }
                         finally
                         {
                             if (entry.Frame != null) ReturnFrame(entry.Frame);
+                            if (entry.Summary != null) ReturnSummary(entry.Summary);
                         }
                     }
                     else if (_queue.IsCompleted) break;
@@ -189,6 +212,7 @@ namespace BSProfiler
                 while (_queue.TryTake(out Entry abandoned))
                 {
                     if (abandoned.Frame != null) ReturnFrame(abandoned.Frame);
+                    if (abandoned.Summary != null) ReturnSummary(abandoned.Summary);
                     Interlocked.Increment(ref _abandoned);
                 }
                 CloseStreams();
@@ -233,6 +257,8 @@ namespace BSProfiler
                 "accepted_unconfirmed=" + Math.Max(0, accepted - flushed).ToString(CultureInfo.InvariantCulture),
                 "frame_pool_capacity=" + FramePoolCapacity.ToString(CultureInfo.InvariantCulture),
                 "frame_pool_exhausted=" + Interlocked.Read(ref _framePoolExhausted).ToString(CultureInfo.InvariantCulture),
+                "summary_pool_capacity=" + SummaryPoolCapacity.ToString(CultureInfo.InvariantCulture),
+                "summary_pool_exhausted=" + Interlocked.Read(ref _summaryPoolExhausted).ToString(CultureInfo.InvariantCulture),
                 "failure=" + (Failure?.ToString() ?? "none")
             }) + Environment.NewLine;
         }
@@ -266,8 +292,10 @@ namespace BSProfiler
             public readonly byte Kind;
             public readonly string? Line;
             public readonly FrameRecord? Frame;
-            public Entry(byte kind, string line) { Kind = kind; Line = line; Frame = null; }
-            public Entry(FrameRecord frame) { Kind = 0; Line = null; Frame = frame; }
+            public readonly SummaryRecord? Summary;
+            public Entry(byte kind, string line) { Kind = kind; Line = line; Frame = null; Summary = null; }
+            public Entry(FrameRecord frame) { Kind = 0; Line = null; Frame = frame; Summary = null; }
+            public Entry(SummaryRecord summary) { Kind = 2; Line = null; Frame = null; Summary = summary; }
         }
     }
 }

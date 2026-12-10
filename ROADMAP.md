@@ -37,7 +37,7 @@ Stage indicates primary implementation package, not priority. All P0 requirement
 | P0.02 | B | Self-profiling | Planned | Extend Update/hook/startup evidence with coverage, allocation, worker, queue and drop metrics; mark partial measurements. |
 | P0.03 | B | Data validity | Planned | Preserve unavailable cells and calibration; explicit metric provenance, units, phase, freshness, coverage and elapsed-vs-CPU semantics. |
 | P0.04 | B | Long-session stability | In Progress | Bound queues/caches, handle overflow and I/O faults, safe shutdown; verify 2–4 hour stability. |
-| P1.01 | B | Background CSV serialization | In Progress | 0005 moves frame serialization to writer with bounded owned buffers; other row types and runtime validation remain open. |
+| P1.01 | B | Background CSV serialization | In Progress | 0005 frame serialization passed PCMod smoke; 0006 adds summary serialization. Other row types and fault tests remain open. |
 | P1.02 | B | Disabled / Passive / Memory / Targeted / Full | In Progress | 0003 Passive smoke passed in VR and PCMod on 1.40.8; other modes and versions pending; Targeted and independent diagnostic switches remain open. |
 | P1.03 | C | Targeted instrumentation | Planned | Preserve IL/reflection discovery; filters, allow/deny lists, library targets, patch safety and omission reporting. |
 | P1.04 | C | Continuous mod load statistics | Planned | Add periodic timing/call counts independent of allocation and slow frames; per-thread accounting and bounded aggregation. |
@@ -48,7 +48,7 @@ Stage indicates primary implementation package, not priority. All P0 requirement
 | P1.09 | C | Instrumentation coverage | Planned | Expand candidate catalog to assembly inventories, hash/version, exclusion reasons, observed counts, late loads and losses. |
 | P2.01 | C | Independent diagnostic switches | Planned | Skip disabled work, including per-call allocation/GC/stack/retention/edge collection. |
 | P2.02 | E | Harmony-independent Unity object snapshots | Planned | Menu-only bounded scans with type/assembly/scene/resource counts; no strong object retention; preserve existing weak receiver evidence. |
-| P2.03 | B | Worker-side statistics | Planned | Move percentile sorting and report preparation to worker; transfer immutable/owned snapshots without blocking main thread. |
+| P2.03 | B | Worker-side statistics | Implemented / Pending validation | 0006 moves summary percentile sorting and serialization to writer-owned windows; bounded nonblocking transfer. |
 | P2.04 | E | System resource metrics | Planned | Extend existing Windows memory poll with thread count, handles, process CPU and optional thread CPU. |
 | P2.05 | D | Manual lag markers | Planned | Lightweight configurable marker with time/frame/scene/context; no heavy action. |
 | P2.06 | E | Memory checkpoints | Planned | Replace single settled-menu checkpoint with cancelable staged samples and natural GC evidence. |
@@ -79,7 +79,7 @@ AUD-01 through AUD-11 are static findings; AUD-12 and AUD-13 are baseline data a
 | AUD-02 | P0 | B | Failed writer does not account for already accepted but unwritten records | Implemented / Pending validation |
 | AUD-03 | P0 | C | Incremental patch installer has no explicit gameplay gate | Planned |
 | AUD-04 | P0 | B/E | Retention type metadata has no independent cap or eviction | Planned |
-| AUD-05 | P1 | B | Percentile window truncates samples without reporting coverage | Planned |
+| AUD-05 | P1 | B | Percentile window truncates samples without reporting coverage | Implemented / Pending validation |
 | AUD-06 | P1 | B | Default mode still constructs callback/retention objects and performs maintenance | Implemented / Pending validation |
 | AUD-07 | P0 | B/C | Memory/parser hook stack capture has no rate/budget limit | Planned |
 | AUD-08 | P1 | B | Startup/stop/catalog/request filesystem paths are synchronous; full installer completion can run during gameplay | Planned |
@@ -97,6 +97,7 @@ AUD-01 through AUD-11 are static findings; AUD-12 and AUD-13 are baseline data a
 | A.02/A.04 (0002) | BSProfiler.csproj, ROADMAP.md, docs/VALIDATION.md | 1.40.8 revised build and generated manifest passed | Original 1.40.8 smoke passed; partial Update mean 0.0419 ms, P99 0.073 ms; no matched control |
 | B.01 (0003) | Plugin.cs, CaptureSettings.cs, ProfilerBehaviour.cs, MemoryTracker.cs, MemoryDiagnostics.cs, AllocationDiagnostics.cs, CallbackProfiler.cs, README.md, ROADMAP.md, docs/VALIDATION.md | 1.40.8 passed | Passive VR and PCMod smoke passed; other modes/versions pending. |
 | B.02 (0004) | CaptureWriter.cs, ROADMAP.md, docs/VALIDATION.md | 1.40.8 passed | PCMod smoke passed; 79,866 accepted and flush-confirmed, zero rejected; fault and contention tests pending. |
-| B.03 (0005) | FrameRecord.cs, CaptureWriter.cs, ProfilerBehaviour.cs, ROADMAP.md, docs/VALIDATION.md | Pending | Typed frame serialization on writer; pool ownership, schema equivalence and runtime overhead validation pending. |
+| B.03 (0005) | FrameRecord.cs, CaptureWriter.cs, ProfilerBehaviour.cs, ROADMAP.md, docs/VALIDATION.md | 1.40.8 passed | PCMod smoke: 79,831 flush-confirmed, no losses; GameCore Update mean 8.99 us vs 24.02 us in 0004. Fault tests pending. |
+| B.04 (0006) | SummaryRecord.cs, CaptureWriter.cs, ProfilerBehaviour.cs, ROADMAP.md, docs/VALIDATION.md | Pending | Worker summary sorting and CSV serialization; bounded window ownership and documented percentile coverage; validation pending. |
 
 For each subsequent package record requirement IDs, changed files, base/commit, decisions, build and runtime results, overhead measurements, open assumptions, limits and remaining tasks. Record test environment and evidence location in [validation protocol](docs/VALIDATION.md). Do not label a task Validated without evidence.

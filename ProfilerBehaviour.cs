@@ -31,7 +31,7 @@ namespace BSProfiler
 
         private readonly List<Metric> _metrics = new List<Metric>();
         private readonly List<XRDisplaySubsystem> _displays = new List<XRDisplaySubsystem>();
-        private readonly double[] _window = new double[4096];
+        private SummaryRecord _summaryWindow = new SummaryRecord();
         private ProfilerRecorder _cpuRecorder;
         private ProfilerRecorder _gpuRecorder;
         private CaptureWriter? _writer;
@@ -252,6 +252,7 @@ namespace BSProfiler
                 ? "Snapshot request: write a label to UserData/BSProfiler/memory-snapshot.request; consumed after MainMenu is active for 10 seconds. Full snapshots can pause and produce large files; unsupported captures report failure."
                 : "Snapshot requests disabled; request files are not consumed.");
             session.AppendLine("Slow-call detail: >=8 ms, GC crossing, exception, or focus callback; max 32 rows per second.");
+            session.AppendLine("Summary percentiles: nearest rank over the first min(frames, 4096) samples per window; mean and worst cover all observed frames. Sorting and CSV formatting run on the writer thread.");
             session.AppendLine("Recorder values can lag Update wall-clock samples; inspect neighboring frames.");
             session.AppendLine("Callback time and allocation totals are inclusive; nested rows must not be summed.");
             session.AppendLine("Loaded plugins:");
@@ -419,7 +420,7 @@ namespace BSProfiler
             _windowFrames++;
             _windowSum += frameMs;
             _windowWorst = Math.Max(_windowWorst, frameMs);
-            if (_windowUsed < _window.Length) _window[_windowUsed++] = frameMs;
+            if (_windowUsed < _summaryWindow.Samples.Length) _summaryWindow.Samples[_windowUsed++] = frameMs;
             if (slow) _windowSlowFrames++;
             if (!double.IsNaN(cpuMs)) { _windowCpuSum += cpuMs; _windowCpuCount++; }
             if (!double.IsNaN(gpuMs)) { _windowGpuSum += gpuMs; _windowGpuCount++; }
@@ -468,17 +469,32 @@ namespace BSProfiler
         private void WriteSummary(double elapsedMs)
         {
             if (_writer == null || _windowFrames == 0) return;
-            Array.Sort(_window, 0, _windowUsed);
             int gc0 = GC.CollectionCount(0);
             int gc1 = GC.CollectionCount(1);
             int gc2 = GC.CollectionCount(2);
-            _writer.Summary(string.Join(",", CaptureWriter.Number(elapsedMs), CaptureWriter.Csv(_scene),
-                _windowFrames.ToString(), CaptureWriter.Number(_windowSum / _windowFrames),
-                Percentile(0.50), Percentile(0.95), Percentile(0.99), CaptureWriter.Number(_windowWorst),
-                _windowSlowFrames.ToString(), CaptureWriter.Number(_windowCpuCount == 0 ? double.NaN : _windowCpuSum / _windowCpuCount),
-                CaptureWriter.Number(_windowGpuCount == 0 ? double.NaN : _windowGpuSum / _windowGpuCount),
-                (gc0 - _lastGcCounts[0]).ToString(), (gc1 - _lastGcCounts[1]).ToString(),
-                (gc2 - _lastGcCounts[2]).ToString(), _writer.DroppedRecords.ToString()));
+            // Rent a replacement before giving the writer exclusive ownership of the
+            // current window. If the pool is exhausted, drop this summary (counted by
+            // the writer) and keep our buffer; never wait or allocate a fallback.
+            SummaryRecord? next = _writer.RentSummary();
+            if (next != null)
+            {
+                SummaryRecord completed = _summaryWindow;
+                completed.EndMs = elapsedMs;
+                completed.Scene = _scene;
+                completed.Used = _windowUsed;
+                completed.Frames = _windowFrames;
+                completed.MeanMs = _windowSum / _windowFrames;
+                completed.WorstMs = _windowWorst;
+                completed.SlowFrames = _windowSlowFrames;
+                completed.MeanCpuMs = _windowCpuCount == 0 ? double.NaN : _windowCpuSum / _windowCpuCount;
+                completed.MeanGpuMs = _windowGpuCount == 0 ? double.NaN : _windowGpuSum / _windowGpuCount;
+                completed.Gc0 = gc0 - _lastGcCounts[0];
+                completed.Gc1 = gc1 - _lastGcCounts[1];
+                completed.Gc2 = gc2 - _lastGcCounts[2];
+                completed.QueueDropped = _writer.DroppedRecords;
+                _summaryWindow = next;
+                if (!_writer.Summary(completed)) _writer.ReturnSummary(completed);
+            }
             _lastGcCounts[0] = gc0;
             _lastGcCounts[1] = gc1;
             _lastGcCounts[2] = gc2;
@@ -486,9 +502,6 @@ namespace BSProfiler
             _windowSum = _windowWorst = _windowCpuSum = _windowGpuSum = 0;
             _windowCpuCount = _windowGpuCount = 0;
         }
-
-        private string Percentile(double quantile) => _windowUsed == 0 ? "" :
-            CaptureWriter.Number(_window[Math.Min(_windowUsed - 1, (int)Math.Ceiling(_windowUsed * quantile) - 1)]);
 
         private void SceneChanged(Scene previous, Scene current)
         {
