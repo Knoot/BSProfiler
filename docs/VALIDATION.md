@@ -6,7 +6,7 @@ Baseline commit: `6e226808cdae136794e704ae22e5283dd0f54b59` (schema 7, version 0
 
 | Beat Saber | Priority | Baseline build | Baseline launch / capture | Revised build / capture |
 |---|---|---|---|---|
-| 1.40.8 | Primary | Pass (user build log) | Smoke capture passed | Not run |
+| 1.40.8 | Primary | Pass (user build log) | Smoke capture passed | 0002 build and generated manifest passed; 0003 not run |
 | 1.44.1 | Required | Pass (user build log) | Not run | Not run |
 | 1.45.2 | Preserve existing compatibility | Not run | Not run | Not run |
 
@@ -140,6 +140,18 @@ Use matched configurations and preserve raw outputs. Compare game without BSProf
 Initial smoke runs do not establish long-session stability. Follow with a menu-only 60-minute run, 30 plays of a fixed map, 30 restarts, repeated map/menu changes and a representative 2–4 hour session where practical. Compare gameplay intervals with gameplay intervals; retain separate menu/loading data. For no-profiler baseline, collect comparable timing via a consistent external runtime tool rather than pretending schema-7 CSV exists.
 
 Metrics: frame-time median/P95/P99/max, budget misses with provenance, confirmed VR drops when supported, GC counts, managed allocation (when available), process/Unity memory, own Update elapsed/allocations and hook overhead where measured, queue/drop state, thread/handle counts where available. Record unsupported measurements. The Passive mean <=0.05 ms/frame target, allocation behavior and percentile impact require measurements; original Update self-time is not total observer overhead.
+
+## B.01 (0003) — mode isolation smoke test
+
+Use the same game instance and build for each run; restart between modes. Back up any existing mode.txt, legacy marker and snapshot request. Verify log and session metadata; no CSV header changes are intended.
+
+- Default (neither mode file nor legacy marker): Passive. Frame/memory trend/summary/events files contain data; memory-hooks.csv and callback-catalog.csv are absent; memory-operations, slow-calls, callback-spikes, callback-allocations, frame-evidence, mod-memory and mod-fields have headers only. No retention-scan events. A harmless pending snapshot request must remain untouched.
+- Explicit Passive with a legacy marker: same result; explicit mode wins.
+- Disabled: no new session directory and no capture object. Invalid values (including Targeted) disable capture with an error, not a Full fallback.
+- Memory: existing memory/parser hook catalog and spans where supported; no callback hooks or retention. Test snapshot separately in menu if desired.
+- Full (explicit or legacy marker): old callback and memory instrumentation, retention and snapshot support. Wait in menu for callback installation to complete before gameplay; the inherited installer does not yet enforce a gameplay gate.
+- Where a controlled diagnostic harness is available, inspect Harmony patch owners and confirm neither BSProfiler.memory-diagnostics nor BSProfiler.callback-timing is installed in Passive/Disabled. Do not infer absence of foreign patches or prove this solely from an empty CSV.
+- Compare Passive against original schema-7 capture under matched settings; measure Update time, P95/P99, GC, loss and memory. No total overhead or long-session claim until validated.
 
 ## Later-stage regression tests
 

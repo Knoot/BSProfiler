@@ -12,7 +12,8 @@ namespace BSProfiler
         private readonly CaptureWriter _writer;
         private readonly long _startTicks;
         private readonly DateTime _startUtc;
-        private readonly string _requestPath;
+        private readonly string? _requestPath;
+        public bool SnapshotRequestsEnabled => _requestPath != null;
         private Task<ProcessMemory>? _processTask;
         private ProcessMemory _process;
         private bool _hasProcess;
@@ -30,13 +31,15 @@ namespace BSProfiler
         public long MonoUsed { get; private set; }
         public long UnityAllocated { get; private set; }
         public long WorkingSet => _hasProcess ? _process.WorkingSet : -1;
-        public ModRetentionTracker Retention { get; }
+        public ModRetentionTracker? Retention { get; }
 
-        public MemoryTracker(CaptureWriter writer, long startTicks, DateTime startUtc)
+        public MemoryTracker(CaptureWriter writer, long startTicks, DateTime startUtc, bool trackReceivers, bool allowSnapshots)
         {
             _writer = writer; _startTicks = startTicks; _startUtc = startUtc;
-            _requestPath = Path.Combine(Path.GetDirectoryName(writer.DirectoryPath)!, "memory-snapshot.request");
-            Retention = new ModRetentionTracker(writer, startTicks);
+            if (allowSnapshots)
+                _requestPath = Path.Combine(Path.GetDirectoryName(writer.DirectoryPath)!, "memory-snapshot.request");
+            if (trackReceivers)
+                Retention = new ModRetentionTracker(writer, startTicks);
             _gc0 = GC.CollectionCount(0); _gc1 = GC.CollectionCount(1); _gc2 = GC.CollectionCount(2);
         }
 
@@ -88,10 +91,10 @@ namespace BSProfiler
                     CheckSnapshotRequest(elapsedMs, frame, scene);
                 }
             }
-            try { Retention.Tick(elapsedMs, frame, scene); }
+            try { Retention?.Tick(elapsedMs, frame, scene); }
             catch (Exception ex)
             {
-                Retention.Dispose();
+                Retention?.Dispose();
                 _writer.Event(CaptureWriter.Number(elapsedMs) + ",retention-tracking-disabled," + CaptureWriter.Csv(ex.ToString()));
             }
         }
@@ -121,7 +124,7 @@ namespace BSProfiler
 
         private void CheckSnapshotRequest(double elapsedMs, int frame, string scene)
         {
-            if (_snapshotActive || !File.Exists(_requestPath)) return;
+            if (_requestPath == null || _snapshotActive || !File.Exists(_requestPath)) return;
             string label;
             try
             {
@@ -170,6 +173,6 @@ namespace BSProfiler
 
         private static string Value(long value) => value < 0 ? "" : value.ToString();
         private static string Delta(long value, long baseline) => value < 0 || baseline < 0 ? "" : (value - baseline).ToString();
-        public void Dispose() { _disposed = true; Retention.Dispose(); }
+        public void Dispose() { _disposed = true; Retention?.Dispose(); }
     }
 }

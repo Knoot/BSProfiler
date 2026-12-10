@@ -281,7 +281,7 @@ namespace BSProfiler
             if (profiler == null || profiler._installing || Thread.CurrentThread.ManagedThreadId != profiler._mainThreadId) return;
             if (profiler._depth >= profiler._calls.Length) { profiler.DepthDropped++; return; }
             if (!profiler._samples.TryGetValue(__originalMethod, out Sample sample)) return;
-            __state.AllocatedBytes = MemoryDiagnostics.AllocatedBytes();
+            __state.AllocatedBytes = AllocationDiagnostics.AllocatedBytes();
             __state.Gc0 = GC.CollectionCount(0);
             __state.Gc1 = GC.CollectionCount(1);
             __state.Gc2 = GC.CollectionCount(2);
@@ -310,7 +310,7 @@ namespace BSProfiler
             profiler._calls[__state.Index] = default;
             profiler._depth = __state.Index;
             long selfTicks = Math.Max(0, ticks - call.ChildrenTicks);
-            long bytes = __state.AllocatedBytes < 0 ? 0 : Math.Max(0, MemoryDiagnostics.AllocatedBytes() - __state.AllocatedBytes);
+            long bytes = __state.AllocatedBytes < 0 ? 0 : Math.Max(0, AllocationDiagnostics.AllocatedBytes() - __state.AllocatedBytes);
             int gc0 = GC.CollectionCount(0) - __state.Gc0;
             int gc1 = GC.CollectionCount(1) - __state.Gc1;
             int gc2 = GC.CollectionCount(2) - __state.Gc2;
@@ -416,8 +416,8 @@ namespace BSProfiler
                 CaptureWriter.Csv(sample.Descriptor.Assembly), CaptureWriter.Csv(sample.Descriptor.Callback),
                 sample.Calls.ToString(), CaptureWriter.Number(sample.TotalTicks * 1000.0 / Stopwatch.Frequency),
                 CaptureWriter.Number(sample.MaxTicks * 1000.0 / Stopwatch.Frequency),
-                MemoryDiagnostics.AllocationCounterAvailable ? sample.Bytes.ToString() : "",
-                MemoryDiagnostics.AllocationCounterAvailable ? sample.MaxBytes.ToString() : "", sample.Crossings.ToString(),
+                AllocationDiagnostics.AllocationCounterAvailable ? sample.Bytes.ToString() : "",
+                AllocationDiagnostics.AllocationCounterAvailable ? sample.MaxBytes.ToString() : "", sample.Crossings.ToString(),
                 CaptureWriter.Number(sample.SelfTicks * 1000.0 / Stopwatch.Frequency),
                 CaptureWriter.Number(sample.NoGcTicks * 1000.0 / Stopwatch.Frequency),
                 CaptureWriter.Number(sample.GcTicks * 1000.0 / Stopwatch.Frequency), CaptureWriter.Csv(sample.Descriptor.Signature)));

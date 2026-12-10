@@ -4,11 +4,20 @@ BSProfiler records Beat Saber 1.45.2 performance data under `UserData/BSProfiler
 
 ## Default capture (schema 7)
 
-Default capture skips mass callback discovery and Harmony rewriting. Frames, native CPU/GPU/GC markers, process/managed memory trends, scene/log events, startup phase timing, and the existing eight memory/parser hooks remain active. Default callback counts are zero; method/assembly callback attribution, callback allocations and callback receiver retention are unavailable. Callback CSV files can be empty or contain only native/frame evidence; this does not prove that mods did no work.
+Select the mode before launching the game by writing one value to `UserData/BSProfiler/mode.txt` (case-insensitive):
 
-For a deliberate full callback investigation, create `UserData/BSProfiler/full-callbacks.enabled` before launch. Remove the marker before the next launch to return to passive capture. Full mode uses the existing incremental installer, coverage limits and method catalog. It can introduce large CPU/GC spikes during installation and adds runtime sampling overhead. In capture `20260930-145834-43476`, installation was still incomplete after 37.7 seconds and 2,438 hooks; completed assembly patch phases alone cost 11.4 seconds and native recording observed 31 collections. A soft two-millisecond slice cannot interrupt an individual method rewrite or its collection. Full mode is unsuitable as a default capture of the game's ordinary performance.
+| Mode | Behavior |
+|---|---|
+| Disabled | Plugin loads without creating the capture object, files or hooks. |
+| Passive (default) | Frames, native CPU/GPU/GC markers, process/managed memory trends, scene/log events and startup phases; no BSProfiler Harmony hooks, receiver tracking or snapshot requests. |
+| Memory | Passive telemetry plus existing memory/parser hooks and explicit menu snapshot requests. |
+| Full | Memory plus existing callback discovery, timing and weak receiver tracking. Experimental. |
 
-The following callback/retention sections describe full mode. Startup phase timing, native frames and memory/parser spans also work in passive mode.
+If `mode.txt` is absent, the legacy `full-callbacks.enabled` marker selects Full; otherwise the default is Passive. An explicit mode overrides the marker. Invalid settings (including Targeted, which is not yet implemented) disable capture and log an error. Restart the game to change modes. Schema 7 CSV headers are unchanged; unavailable diagnostic files may contain only their headers, and disabled hook catalogs may be absent. Empty files do not establish absence of mod activity. A pending snapshot request is left untouched in Passive.
+
+For a deliberate full callback investigation, select Full before launch. Select Passive before the next launch to return to passive capture. Full mode uses the existing incremental installer, coverage limits and method catalog. It can introduce large CPU/GC spikes during installation and adds runtime sampling overhead. In capture `20260930-145834-43476`, installation was still incomplete after 37.7 seconds and 2,438 hooks; completed assembly patch phases alone cost 11.4 seconds and native recording observed 31 collections. A soft two-millisecond slice cannot interrupt an individual method rewrite or its collection. Full mode is unsuitable as a default capture of the game's ordinary performance.
+
+The following callback/retention sections describe Full mode. Memory/parser spans and explicit snapshots require Memory or Full; startup phase timing and native frames also work in Passive.
 
 At startup, BSProfiler checks whether the allocation API actually counts a known 4,096-byte allocation. An API that exists but returns zero is marked unavailable, with the reason in `session.txt` and the game log; allocation columns stay empty instead of reporting false zeroes. `callback-allocations.csv` then contains only its header. Other memory, collection, and timing records still work.
 

@@ -38,7 +38,7 @@ Stage indicates primary implementation package, not priority. All P0 requirement
 | P0.03 | B | Data validity | Planned | Preserve unavailable cells and calibration; explicit metric provenance, units, phase, freshness, coverage and elapsed-vs-CPU semantics. |
 | P0.04 | B | Long-session stability | Planned | Bound queues/caches, handle overflow and I/O faults, safe shutdown; verify 2–4 hour stability. |
 | P1.01 | B | Background CSV serialization | Planned | Replace producer-side row strings with bounded owned data; audit every output path, not just frames. |
-| P1.02 | B | Disabled / Passive / Memory / Targeted / Full | Planned | Passive default without own Harmony hooks; independent opt-in instrumentation; safe mode selection before launch. |
+| P1.02 | B | Disabled / Passive / Memory / Targeted / Full | In Progress | 0003 isolates Passive, Disabled, Memory and legacy Full; runtime validation pending; Targeted and independent diagnostic switches remain open. |
 | P1.03 | C | Targeted instrumentation | Planned | Preserve IL/reflection discovery; filters, allow/deny lists, library targets, patch safety and omission reporting. |
 | P1.04 | C | Continuous mod load statistics | Planned | Add periodic timing/call counts independent of allocation and slow frames; per-thread accounting and bounded aggregation. |
 | P1.05 | D | Configurable lag classification | Planned | Budget-relative classes, absolute freeze and sustained degradation; incident coalescing and diagnostic rate limits. |
@@ -80,7 +80,7 @@ AUD-01 through AUD-11 are static findings; AUD-12 and AUD-13 are baseline data a
 | AUD-03 | P0 | C | Incremental patch installer has no explicit gameplay gate | Planned |
 | AUD-04 | P0 | B/E | Retention type metadata has no independent cap or eviction | Planned |
 | AUD-05 | P1 | B | Percentile window truncates samples without reporting coverage | Planned |
-| AUD-06 | P1 | B | Default mode still constructs callback/retention objects and performs maintenance | Planned |
+| AUD-06 | P1 | B | Default mode still constructs callback/retention objects and performs maintenance | Implemented / Pending validation |
 | AUD-07 | P0 | B/C | Memory/parser hook stack capture has no rate/budget limit | Planned |
 | AUD-08 | P1 | B | Startup/stop/catalog/request filesystem paths are synchronous; full installer completion can run during gameplay | Planned |
 | AUD-09 | P1 | B/D | Some defaults and fallback values can imply measurement where data is unknown | Planned |
@@ -94,6 +94,7 @@ AUD-01 through AUD-11 are static findings; AUD-12 and AUD-13 are baseline data a
 | Package | Files | Build | Runtime / measured overhead |
 |---|---|---|---|
 | A.01 | ROADMAP.md, SPECIFICATION.md, docs/BASELINE_AUDIT.md, docs/VALIDATION.md | Not run (documentation-only) | Not run; no new measurements |
-| A.02/A.04 (0002) | BSProfiler.csproj, ROADMAP.md, docs/VALIDATION.md | Baseline 1.40.8 and 1.44.1 passed; revised build pending | Original 1.40.8 smoke passed; partial Update mean 0.0419 ms, P99 0.073 ms; no matched control |
+| A.02/A.04 (0002) | BSProfiler.csproj, ROADMAP.md, docs/VALIDATION.md | 1.40.8 revised build and generated manifest passed | Original 1.40.8 smoke passed; partial Update mean 0.0419 ms, P99 0.073 ms; no matched control |
+| B.01 (0003) | Plugin.cs, CaptureSettings.cs, ProfilerBehaviour.cs, MemoryTracker.cs, MemoryDiagnostics.cs, AllocationDiagnostics.cs, CallbackProfiler.cs, README.md, ROADMAP.md, docs/VALIDATION.md | Pending | Mode isolation; test all modes; no new performance measurements. Full installer gameplay gate and writer changes remain open. |
 
 For each subsequent package record requirement IDs, changed files, base/commit, decisions, build and runtime results, overhead measurements, open assumptions, limits and remaining tasks. Record test environment and evidence location in [validation protocol](docs/VALIDATION.md). Do not label a task Validated without evidence.
