@@ -56,7 +56,7 @@ namespace BSProfiler
                 while (_pending.TryDequeue(out Instance instance)) _instances.Add(instance);
                 foreach (TypeSample sample in _types.Values) sample.Reset();
                 _index = 0; _sampleId++; _sampleGc = GC.CollectionCount(2); _scanStart = elapsedMs; _scanning = true;
-                _writer.Event(CaptureWriter.Number(elapsedMs) + ",retention-scan-start," + CaptureWriter.Csv("sample=" + _sampleId));
+                _writer.Event(elapsedMs, "retention-scan-start", "sample=" + _sampleId);
             }
             long start = Stopwatch.GetTimestamp();
             int processed = 0;
@@ -81,15 +81,14 @@ namespace BSProfiler
             if (_index < _instances.Count) return;
             foreach (TypeSample sample in _types.Values)
             {
-                _writer.ModMemory(string.Join(",", _sampleId.ToString(), CaptureWriter.Number(_scanStart), CaptureWriter.Number(elapsedMs),
-                    frame.ToString(), CaptureWriter.Csv(scene), CaptureWriter.Csv(sample.Assembly), CaptureWriter.Csv(sample.Type.FullName),
-                    sample.Alive.ToString(), sample.AfterGc.ToString(), sample.Destroyed.ToString(),
-                    sample.PreviousAlive < 0 ? "" : (sample.Alive - sample.PreviousAlive).ToString(),
-                    sample.Fields.Length.ToString(), sample.OmittedFields.ToString(), sample.FieldFailures.ToString(), Volatile.Read(ref _dropped).ToString()));
+                _writer.ModMemory(new ModMemoryRecord(_sampleId, _scanStart, elapsedMs, frame, scene,
+                    sample.Assembly, sample.Type.FullName, sample.Alive, sample.AfterGc, sample.Destroyed,
+                    sample.PreviousAlive < 0 ? (int?)null : sample.Alive - sample.PreviousAlive,
+                    sample.Fields.Length, sample.OmittedFields, sample.FieldFailures, Volatile.Read(ref _dropped)));
                 sample.PreviousAlive = sample.Alive;
             }
-            _writer.Event(CaptureWriter.Number(elapsedMs) + ",retention-scan-complete," + CaptureWriter.Csv(
-                "sample=" + _sampleId + "; observed_instances=" + _instances.Count + "; dropped_observation_attempts=" + Volatile.Read(ref _dropped)));
+            _writer.Event(elapsedMs, "retention-scan-complete",
+                "sample=" + _sampleId + "; observed_instances=" + _instances.Count + "; dropped_observation_attempts=" + Volatile.Read(ref _dropped));
             _scanning = false; _nextScan = elapsedMs + 30000;
         }
 
@@ -145,12 +144,10 @@ namespace BSProfiler
                         else continue;
                     }
                     long previous = tracked.PreviousCounts[i];
-                    _writer.ModField(string.Join(",", _sampleId.ToString(), CaptureWriter.Number(elapsedMs), frame.ToString(),
-                        CaptureWriter.Csv(scene), CaptureWriter.Csv(sample.Assembly), CaptureWriter.Csv(type.FullName), tracked.Id.ToString(),
-                        CaptureWriter.Number(tracked.FirstObserved), (_sampleGc > tracked.FirstGc ? "1" : "0"),
-                        CaptureWriter.Csv(field.DeclaringType?.FullName + "." + field.Name), CaptureWriter.Csv(value?.GetType().FullName), kind,
-                        count < 0 ? "" : count.ToString(), count < 0 || previous < 0 ? "" : (count - previous).ToString(),
-                        payload < 0 ? "" : payload.ToString(), native < 0 ? "" : native.ToString()));
+                    _writer.ModField(new ModFieldRecord(_sampleId, elapsedMs, frame, scene, sample.Assembly,
+                        type.FullName, tracked.Id, tracked.FirstObserved, _sampleGc > tracked.FirstGc,
+                        field.DeclaringType?.FullName + "." + field.Name, value?.GetType().FullName, kind,
+                        count, count < 0 || previous < 0 ? (long?)null : count - previous, payload, native));
                     tracked.PreviousCounts[i] = count < 0 ? -2 : count;
                 }
                 catch { sample.FieldFailures++; } // A field/object may change concurrently; keep coverage visible.

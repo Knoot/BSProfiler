@@ -37,7 +37,7 @@ Stage indicates primary implementation package, not priority. All P0 requirement
 | P0.02 | B | Self-profiling | In Progress | 0007 adds worker wall/CPU, record/flush elapsed, calibrated allocations and sampled queue depth. Main-thread breakdown, hook/scan/stack costs and profiler memory remain open. |
 | P0.03 | B | Data validity | Planned | Preserve unavailable cells and calibration; explicit metric provenance, units, phase, freshness, coverage and elapsed-vs-CPU semantics. |
 | P0.04 | B | Long-session stability | In Progress | Bound queues/caches, handle overflow and I/O faults, safe shutdown; verify 2–4 hour stability. |
-| P1.01 | B | Background CSV serialization | In Progress | 0005 frames, 0006 summaries, 0008 events/incidents and 0009 memory trend passed PCMod smoke; 0010 moves memory operation and snapshot rows to writer. Callback/retention producers, catalog paths and fault tests remain open. |
+| P1.01 | B | Background CSV serialization | In Progress | 0005 frames, 0006 summaries, 0008 events/incidents and 0009 memory trend passed PCMod smoke; 0010 memory operation rows passed Memory smoke (snapshots pending); 0011 migrates retention rows. Callback producers, catalog paths and fault tests remain open. |
 | P1.02 | B | Disabled / Passive / Memory / Targeted / Full | In Progress | 0003 Passive smoke passed in VR and PCMod on 1.40.8; other modes and versions pending; Targeted and independent diagnostic switches remain open. |
 | P1.03 | C | Targeted instrumentation | Planned | Preserve IL/reflection discovery; filters, allow/deny lists, library targets, patch safety and omission reporting. |
 | P1.04 | C | Continuous mod load statistics | Planned | Add periodic timing/call counts independent of allocation and slow frames; per-thread accounting and bounded aggregation. |
@@ -102,6 +102,7 @@ AUD-01 through AUD-11 are static findings; AUD-12 and AUD-13 are baseline data a
 | B.05 (0007) | WriterTelemetry.cs, CaptureWriter.cs, ProfilerBehaviour.cs, ROADMAP.md, docs/VALIDATION.md | 1.40.8 passed | PCMod: 79,868 flush-confirmed, zero losses; worker CPU 2,593.75 ms over 504.445 s; allocation counter unavailable. Fault tests pending. |
 | B.06 (0008) | DiagnosticRecord.cs, CaptureWriter.cs, ProfilerBehaviour.cs, ROADMAP.md, docs/VALIDATION.md | 1.40.8 PCMod pass | 80,296 rows flush-confirmed, no losses; Update mean 8.70 us in GameCore. |
 | B.07 (0009) | DiagnosticRecord.cs, CaptureWriter.cs, MemoryTracker.cs, ROADMAP.md, docs/VALIDATION.md | 1.40.8 PCMod passed | 516 memory-trend rows; negative deltas and missing values preserved; no writer losses. |
-| B.08 (0010) | DiagnosticRecord.cs, CaptureWriter.cs, MemoryDiagnostics.cs, MemoryTracker.cs, ROADMAP.md, docs/VALIDATION.md | Pending | Memory operation and snapshot CSV formatting; Memory-mode validation required. |
+| B.08 (0010) | DiagnosticRecord.cs, CaptureWriter.cs, MemoryDiagnostics.cs, MemoryTracker.cs, ROADMAP.md, docs/VALIDATION.md | 1.40.8 PCMod passed | Memory mode: 28 operation rows, no losses; snapshots not tested. |
+| B.09 (0011) | DiagnosticRecord.cs, CaptureWriter.cs, ModRetentionTracker.cs, ROADMAP.md, docs/VALIDATION.md | Pending | Retention CSV formatting; Full-mode validation required. |
 
 For each subsequent package record requirement IDs, changed files, base/commit, decisions, build and runtime results, overhead measurements, open assumptions, limits and remaining tasks. Record test environment and evidence location in [validation protocol](docs/VALIDATION.md). Do not label a task Validated without evidence.

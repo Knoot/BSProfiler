@@ -134,4 +134,60 @@ namespace BSProfiler
             CaptureWriter.Csv(_status), CaptureWriter.Number(_durationMs),
             _bytes.HasValue ? _bytes.Value.ToString(CultureInfo.InvariantCulture) : "", CaptureWriter.Csv(_detail));
     }
+
+    // Capture values, not references to receivers, fields, or mutable scan state.
+    internal sealed class ModMemoryRecord : DiagnosticRecord
+    {
+        private readonly int _sampleId, _frame, _alive, _afterGc, _destroyed, _fields, _omitted, _failures, _dropped;
+        private readonly int? _aliveDelta;
+        private readonly double _startMs, _endMs;
+        private readonly string? _scene, _assembly, _type;
+
+        public ModMemoryRecord(int sampleId, double startMs, double endMs, int frame, string scene,
+            string assembly, string? type, int alive, int afterGc, int destroyed, int? aliveDelta,
+            int fields, int omitted, int failures, int dropped)
+        {
+            _sampleId = sampleId; _startMs = startMs; _endMs = endMs; _frame = frame;
+            _scene = scene; _assembly = assembly; _type = type; _alive = alive;
+            _afterGc = afterGc; _destroyed = destroyed; _aliveDelta = aliveDelta;
+            _fields = fields; _omitted = omitted; _failures = failures; _dropped = dropped;
+        }
+
+        private static string Integer(int value) => value.ToString(CultureInfo.InvariantCulture);
+        public override string Serialize() => string.Join(",", Integer(_sampleId),
+            CaptureWriter.Number(_startMs), CaptureWriter.Number(_endMs), Integer(_frame),
+            CaptureWriter.Csv(_scene), CaptureWriter.Csv(_assembly), CaptureWriter.Csv(_type),
+            Integer(_alive), Integer(_afterGc), Integer(_destroyed),
+            _aliveDelta.HasValue ? Integer(_aliveDelta.Value) : "", Integer(_fields), Integer(_omitted),
+            Integer(_failures), Integer(_dropped));
+    }
+
+    internal sealed class ModFieldRecord : DiagnosticRecord
+    {
+        private readonly int _sampleId, _frame, _instanceId;
+        private readonly double _elapsedMs, _firstObserved;
+        private readonly bool _afterGc;
+        private readonly string? _scene, _assembly, _ownerType, _field, _valueType, _kind;
+        private readonly long _count, _payload, _native;
+        private readonly long? _countDelta;
+
+        public ModFieldRecord(int sampleId, double elapsedMs, int frame, string scene, string assembly,
+            string? ownerType, int instanceId, double firstObserved, bool afterGc, string field,
+            string? valueType, string kind, long count, long? countDelta, long payload, long native)
+        {
+            _sampleId = sampleId; _elapsedMs = elapsedMs; _frame = frame; _scene = scene;
+            _assembly = assembly; _ownerType = ownerType; _instanceId = instanceId;
+            _firstObserved = firstObserved; _afterGc = afterGc; _field = field; _valueType = valueType;
+            _kind = kind; _count = count; _countDelta = countDelta; _payload = payload; _native = native;
+        }
+
+        private static string Integer(long value) => value.ToString(CultureInfo.InvariantCulture);
+        private static string AbsoluteOrEmpty(long value) => value < 0 ? "" : Integer(value);
+        public override string Serialize() => string.Join(",", Integer(_sampleId),
+            CaptureWriter.Number(_elapsedMs), Integer(_frame), CaptureWriter.Csv(_scene),
+            CaptureWriter.Csv(_assembly), CaptureWriter.Csv(_ownerType), Integer(_instanceId),
+            CaptureWriter.Number(_firstObserved), _afterGc ? "1" : "0", CaptureWriter.Csv(_field),
+            CaptureWriter.Csv(_valueType), CaptureWriter.Csv(_kind), AbsoluteOrEmpty(_count),
+            _countDelta.HasValue ? Integer(_countDelta.Value) : "", AbsoluteOrEmpty(_payload), AbsoluteOrEmpty(_native));
+    }
 }

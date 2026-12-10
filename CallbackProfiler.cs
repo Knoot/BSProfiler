@@ -135,6 +135,17 @@ namespace BSProfiler
                     if (assembly == typeof(CallbackProfiler).Assembly || IsInstrumentationFramework(assembly) ||
                         (!source.StartsWith(plugins, StringComparison.OrdinalIgnoreCase) &&
                          !source.StartsWith(libraries, StringComparison.OrdinalIgnoreCase))) continue;
+                    // Temporary diagnostic exclusion: Mono crashed while inspecting a method
+                    // after failing to resolve this mod's optional YUR.fit dependency.
+                    // Exclude before GetTypes/IL discovery; the mod itself remains enabled.
+                    if (string.Equals(assembly.GetName().Name, "NalulunaCounters", StringComparison.OrdinalIgnoreCase))
+                    {
+                        const string reason = "skipped: suspected unresolved optional dependency (YUR.fit); Full diagnostic quarantine";
+                        catalog.Add(string.Join(",", "NalulunaCounters", "", "", CaptureWriter.Csv(source), CaptureWriter.Csv(reason), ""));
+                        Plugin.Log?.Warn("BSProfiler callback discovery: NalulunaCounters " + reason);
+                        _writer.Event(CaptureWriter.Number(ElapsedMs()) + ",callback-assembly-skipped," + CaptureWriter.Csv("NalulunaCounters; " + reason));
+                        continue;
+                    }
                     Type[] discovered;
                     try { discovered = assembly.GetTypes(); }
                     catch (ReflectionTypeLoadException ex) { discovered = ex.Types.Where(t => t != null).Cast<Type>().ToArray(); }
@@ -160,6 +171,7 @@ namespace BSProfiler
                 if (assembly == typeof(CallbackProfiler).Assembly || IsInstrumentationFramework(assembly)) continue;
 
                 if (!assemblyTypes.TryGetValue(assembly, out Type[] types)) continue;
+                Plugin.Log?.Info("BSProfiler callback installation starting: " + assembly.GetName().Name);
                 int assemblyExtraHooks = 0;
                 long assemblyWorkTicks = 0;
                 long assemblyStart = Stopwatch.GetTimestamp();
