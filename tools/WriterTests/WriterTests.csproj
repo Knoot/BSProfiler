@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <!-- Compile the production writer and record types, not a replica. Only the
+       IPA logger is substituted. This project is never part of the plugin DLL. -->
+  <ItemGroup>
+    <Compile Include="../../CaptureWriter.cs" Link="CaptureWriter.cs" />
+    <Compile Include="../../FrameRecord.cs" Link="FrameRecord.cs" />
+    <Compile Include="../../SummaryRecord.cs" Link="SummaryRecord.cs" />
+    <Compile Include="../../DiagnosticRecord.cs" Link="DiagnosticRecord.cs" />
+    <Compile Include="../../CallbackRecords.cs" Link="CallbackRecords.cs" />
+    <Compile Include="../../SlowCallRecord.cs" Link="SlowCallRecord.cs" />
+    <Compile Include="../../WriterTelemetry.cs" Link="WriterTelemetry.cs" />
+    <Compile Include="../../AllocationDiagnostics.cs" Link="AllocationDiagnostics.cs" />
+  </ItemGroup>
+</Project>

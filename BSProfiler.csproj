@@ -6,6 +6,7 @@
     <AssemblyName>BSProfiler</AssemblyName>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <Nullable>enable</Nullable>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tools/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="IPA.Loader">
