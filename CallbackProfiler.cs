@@ -37,6 +37,7 @@ namespace BSProfiler
         private readonly Dictionary<string, Sample> _assemblies = new Dictionary<string, Sample>(StringComparer.Ordinal);
         private readonly List<Sample> _frameSamples = new List<Sample>();
         private readonly List<Sample> _frameAssemblies = new List<Sample>();
+        private readonly Sample?[] _frameTop = new Sample?[20];
         private readonly HashSet<MethodBase> _focusHandlers = new HashSet<MethodBase>();
         private readonly HashSet<MethodBase> _delegateTargets = new HashSet<MethodBase>();
         private readonly ActiveCall[] _calls = new ActiveCall[128];
@@ -436,10 +437,8 @@ namespace BSProfiler
                 writer.FrameEvidence(new FrameEvidenceRecord(elapsedMs, frame, scene, frameMs,
                     _rootTicks * 1000.0 / Stopwatch.Frequency, _hookTicks * 1000.0 / Stopwatch.Frequency,
                     _rootGcCrossings, observedGc, gcMarkerMs, DepthDropped));
-                foreach (Sample sample in _frameAssemblies.OrderByDescending(s => s.TotalTicks).Take(8))
-                    Write(writer, elapsedMs, frame, scene, frameMs, "assembly", sample);
-                foreach (Sample sample in _frameSamples.OrderByDescending(s => s.TotalTicks).Take(20))
-                    Write(writer, elapsedMs, frame, scene, frameMs, "method", sample);
+                WriteFrameTop(writer, elapsedMs, frame, scene, frameMs, "assembly", _frameAssemblies, 8);
+                WriteFrameTop(writer, elapsedMs, frame, scene, frameMs, "method", _frameSamples, 20);
             }
             // The calibrated counter capability is fixed for the process lifetime.
             if (AllocationDiagnostics.AllocationCounterAvailable && elapsedMs - _allocationWindowStartMs >= 1000)
@@ -458,6 +457,32 @@ namespace BSProfiler
             _frameAssemblies.Clear();
             _hookTicks = _rootTicks = 0;
             _rootGcCrossings = 0;
+        }
+
+        // Stable descending top-K: equal totals keep their original list order,
+        // including ties at the cutoff. The scratch array is main-thread only.
+        private void WriteFrameTop(CaptureWriter writer, double elapsedMs, int frame, string scene,
+            double frameMs, string scope, List<Sample> samples, int limit)
+        {
+            int count = 0;
+            try
+            {
+                foreach (Sample sample in samples)
+                {
+                    int position = count;
+                    while (position > 0 && sample.TotalTicks > _frameTop[position - 1]!.TotalTicks)
+                        position--;
+                    if (position >= limit) continue;
+                    int last = Math.Min(count, limit - 1);
+                    for (int i = last; i > position; i--)
+                        _frameTop[i] = _frameTop[i - 1];
+                    _frameTop[position] = sample;
+                    if (count < limit) count++;
+                }
+                for (int i = 0; i < count; i++)
+                    Write(writer, elapsedMs, frame, scene, frameMs, scope, _frameTop[i]!);
+            }
+            finally { Array.Clear(_frameTop, 0, _frameTop.Length); }
         }
 
         private void WriteAllocation(CaptureWriter writer, double elapsedMs, int frame, string scene, string scope, Sample sample)
