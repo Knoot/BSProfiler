@@ -441,7 +441,8 @@ namespace BSProfiler
                 foreach (Sample sample in _frameSamples.OrderByDescending(s => s.TotalTicks).Take(20))
                     Write(writer, elapsedMs, frame, scene, frameMs, "method", sample);
             }
-            if (elapsedMs - _allocationWindowStartMs >= 1000)
+            // The calibrated counter capability is fixed for the process lifetime.
+            if (AllocationDiagnostics.AllocationCounterAvailable && elapsedMs - _allocationWindowStartMs >= 1000)
             {
                 foreach (Sample sample in _assemblies.Values.Where(s => s.WindowBytes > 0).OrderByDescending(s => s.WindowBytes).Take(8))
                     WriteAllocation(writer, elapsedMs, frame, scene, "assembly", sample);
@@ -536,14 +537,22 @@ namespace BSProfiler
             public Sample(Descriptor descriptor) => Descriptor = descriptor;
             public void Add(long ticks, long selfTicks, long bytes, bool crossing)
             {
-                Calls++; WindowCalls++;
-                TotalTicks += ticks; WindowTicks += ticks;
+                Calls++;
+                TotalTicks += ticks;
                 SelfTicks += selfTicks;
-                if (crossing) GcTicks += ticks; else NoGcTicks += ticks;
+                if (crossing) { GcTicks += ticks; Crossings++; }
+                else NoGcTicks += ticks;
                 MaxTicks = Math.Max(MaxTicks, ticks);
-                Bytes += bytes; WindowBytes += bytes;
-                MaxBytes = Math.Max(MaxBytes, bytes); WindowMaxBytes = Math.Max(WindowMaxBytes, bytes);
-                if (crossing) { Crossings++; WindowCrossings++; }
+                if (AllocationDiagnostics.AllocationCounterAvailable)
+                {
+                    Bytes += bytes;
+                    MaxBytes = Math.Max(MaxBytes, bytes);
+                    WindowCalls++;
+                    WindowTicks += ticks;
+                    WindowBytes += bytes;
+                    WindowMaxBytes = Math.Max(WindowMaxBytes, bytes);
+                    if (crossing) WindowCrossings++;
+                }
             }
             public void ResetFrame() { Calls = Crossings = 0; TotalTicks = MaxTicks = Bytes = MaxBytes = SelfTicks = NoGcTicks = GcTicks = 0; }
             public void ResetWindow() { WindowCalls = WindowCrossings = 0; WindowTicks = WindowBytes = WindowMaxBytes = 0; }
