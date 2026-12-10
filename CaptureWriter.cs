@@ -123,7 +123,7 @@ namespace BSProfiler
         public void Allocation(string line) => Enqueue(5, line);
         public void Memory(string line) => Enqueue(6, line);
         public void SlowCall(string line) => Enqueue(7, line);
-        public void MemoryTrend(string line) => Enqueue(8, line);
+        public void MemoryTrend(MemoryTrendRecord record) => Enqueue(new Entry(8, record));
         public void ModMemory(string line) => Enqueue(9, line);
         public void ModField(string line) => Enqueue(10, line);
         public void Snapshot(string line) => Enqueue(11, line);

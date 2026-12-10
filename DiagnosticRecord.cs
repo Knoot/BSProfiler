@@ -47,4 +47,47 @@ namespace BSProfiler
             CaptureWriter.Number(_peakMs), CaptureWriter.Number(_cpuMs), CaptureWriter.Number(_gpuMs),
             _gcBytes < 0 ? "" : _gcBytes.ToString(CultureInfo.InvariantCulture), CaptureWriter.Number(_thresholdMs));
     }
+
+    internal sealed class MemoryTrendRecord : DiagnosticRecord
+    {
+        private readonly double _elapsedMs, _processAgeMs;
+        private readonly DateTime _utc;
+        private readonly string _scene, _reason, _processStatus;
+        private readonly int _frame, _sceneVisit, _gc0, _gc1, _gc2, _gcDelta0, _gcDelta1, _gcDelta2;
+        private readonly long _monoUsed, _monoReserved, _unityAllocated, _unityReserved;
+        private readonly long _workingSet, _privateBytes, _peakWorkingSet;
+        private readonly long? _monoDelta, _monoGrowth, _privateDelta, _privateGrowth, _menuMonoDelta, _menuPrivateDelta;
+
+        public MemoryTrendRecord(double elapsedMs, DateTime utc, int frame, string scene, int sceneVisit,
+            string reason, long monoUsed, long monoReserved, long unityAllocated, long unityReserved,
+            long workingSet, long privateBytes, long peakWorkingSet, double processAgeMs, string processStatus,
+            long? monoDelta, long? monoGrowth, long? privateDelta, long? privateGrowth,
+            long? menuMonoDelta, long? menuPrivateDelta, int gc0, int gc1, int gc2,
+            int gcDelta0, int gcDelta1, int gcDelta2)
+        {
+            _elapsedMs = elapsedMs; _utc = utc; _frame = frame; _scene = scene;
+            _sceneVisit = sceneVisit; _reason = reason; _monoUsed = monoUsed; _monoReserved = monoReserved;
+            _unityAllocated = unityAllocated; _unityReserved = unityReserved; _workingSet = workingSet;
+            _privateBytes = privateBytes; _peakWorkingSet = peakWorkingSet; _processAgeMs = processAgeMs;
+            _processStatus = processStatus; _monoDelta = monoDelta; _monoGrowth = monoGrowth;
+            _privateDelta = privateDelta; _privateGrowth = privateGrowth;
+            _menuMonoDelta = menuMonoDelta; _menuPrivateDelta = menuPrivateDelta;
+            _gc0 = gc0; _gc1 = gc1; _gc2 = gc2; _gcDelta0 = gcDelta0; _gcDelta1 = gcDelta1; _gcDelta2 = gcDelta2;
+        }
+
+        private static string Integer(long value) => value.ToString(CultureInfo.InvariantCulture);
+        private static string AbsoluteOrEmpty(long value) => value < 0 ? "" : Integer(value);
+        // Negative deltas are real decreases; only a missing baseline is null.
+        private static string DeltaOrEmpty(long? value) => value.HasValue ? Integer(value.Value) : "";
+
+        public override string Serialize() => string.Join(",",
+            CaptureWriter.Number(_elapsedMs), CaptureWriter.Csv(_utc.ToString("O", CultureInfo.InvariantCulture)),
+            Integer(_frame), CaptureWriter.Csv(_scene), Integer(_sceneVisit), CaptureWriter.Csv(_reason),
+            Integer(_monoUsed), Integer(_monoReserved), Integer(_unityAllocated), Integer(_unityReserved),
+            AbsoluteOrEmpty(_workingSet), AbsoluteOrEmpty(_privateBytes), AbsoluteOrEmpty(_peakWorkingSet),
+            CaptureWriter.Number(_processAgeMs), CaptureWriter.Csv(_processStatus),
+            DeltaOrEmpty(_monoDelta), DeltaOrEmpty(_monoGrowth), DeltaOrEmpty(_privateDelta), DeltaOrEmpty(_privateGrowth),
+            DeltaOrEmpty(_menuMonoDelta), DeltaOrEmpty(_menuPrivateDelta), Integer(_gc0), Integer(_gc1), Integer(_gc2),
+            Integer(_gcDelta0), Integer(_gcDelta1), Integer(_gcDelta2));
+    }
 }

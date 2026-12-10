@@ -226,6 +226,16 @@ ProfilerBehaviour event and incident CSV serialization now runs on the writer. E
 - Repeat PCMod/F8; check all CSV field counts, event kind/detail values including startup, GC, scene, focus and stop; confirm multiline/quoted log entries parse as one logical row if present. Incident field order, blank unavailable readings, units and timestamps must remain unchanged. Confirm writer totals against CSV rows, zero losses in normal operation, and compare self-profiling totals with 0007. A single run cannot establish small overhead changes.
 - Remaining producers (memory trend, snapshots, callback/retention diagnostics, legacy event calls), message composition, fault and contention tests are not completed by this patch.
 
+### B.06 runtime evidence
+
+Commit `bc8f1020ff443ba113a9ee687c5aa944eccb1465`, 1.40.8 Passive, PCMod + F8, capture `20261210-035152-15408` (local archive). All 14 CSV files parse with consistent column counts. 79,635 frame rows, 66,280 GameCore rows, 82 events and 16 incidents; 80,296 writer rows equal accepted, write_completed and flush_confirmed; no rejection, abandoned or unconfirmed records or exhausted pools. Worker wall 508,422.145 ms, CPU 2,656.25 ms; queue sample mean 0.008, max 3 (502 samples). GameCore previous Update elapsed mean 8.696 us, P95 12 us, P99 15 us, max 323 us; frame P95 6.229 ms, P99 6.283 ms, seven intervals >=50 ms. GameCore selection is by row scene; previous Update timing can cross scene boundaries. Not a matched repeated experiment or a fault test. Unity log includes one Exception event, also present in the prior capture; no writer failure.
+
+## B.07 (0009) — memory trend records
+
+MemoryTracker captures all 27 fields at the original sampling point and submits an immutable MemoryTrendRecord to the existing bounded writer queue. UTC formatting, integer formatting, CSV escaping and serialization occur on the writer. Process sample age is captured on the producer before enqueue; no Unity or process API calls from serialization. Signed deltas are nullable: null means unavailable, and negative values remain valid decreases. Existing sampling schedule, checkpoints, GC counters, schema and headers remain unchanged. The three MemoryTracker event producers use the typed event path; snapshot rows are still preformatted.
+
+Repeat the standard PCMod + F8 scenario. Check every CSV column count, writer accounting and pool exhaustion; verify memory-trend timestamps, process sample age, GC deltas, previous-sample and startup deltas, and settled-menu deltas. Verify unavailable process samples have blank values, valid zero deltas are retained and negative deltas are not dropped. Compare GameCore Update mean/P95/P99 and worker CPU with 0008. Synthetic missing-counter and signed-delta cases and Memory/Full snapshot tests remain outstanding; a Passive smoke test cannot establish their correctness.
+
 ## Later-stage regression tests
 
 - Writer: bounded queue saturation, concurrent producers, ownership of sample buffers, CSV escaping/culture/missing cells, injected I/O failure, partial initialization, shutdown races and accepted/rejected/abandoned record accounting.

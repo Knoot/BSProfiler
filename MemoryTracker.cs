@@ -58,7 +58,7 @@ namespace BSProfiler
                 if (_hasProcess && _processStatus != _process.Status)
                 {
                     _processStatus = _process.Status;
-                    _writer.Event(CaptureWriter.Number(elapsedMs) + ",process-memory-counter," + CaptureWriter.Csv(_processStatus));
+                    _writer.Event(elapsedMs, "process-memory-counter", _processStatus);
                 }
             }
             int gc0 = GC.CollectionCount(0), gc1 = GC.CollectionCount(1), gc2 = GC.CollectionCount(2);
@@ -95,7 +95,7 @@ namespace BSProfiler
             catch (Exception ex)
             {
                 Retention?.Dispose();
-                _writer.Event(CaptureWriter.Number(elapsedMs) + ",retention-tracking-disabled," + CaptureWriter.Csv(ex.ToString()));
+                _writer.Event(elapsedMs, "retention-tracking-disabled", ex.ToString());
             }
         }
 
@@ -108,16 +108,16 @@ namespace BSProfiler
             long privateBytes = _hasProcess ? _process.PrivateBytes : -1;
             if (_firstMono < 0) _firstMono = MonoUsed;
             if (_firstPrivate < 0 && privateBytes >= 0) _firstPrivate = privateBytes;
-            _writer.MemoryTrend(string.Join(",", CaptureWriter.Number(elapsedMs), CaptureWriter.Csv(_startUtc.AddMilliseconds(elapsedMs).ToString("O")),
-                frame.ToString(), CaptureWriter.Csv(scene), _sceneVisit.ToString(), reason,
-                MonoUsed.ToString(), monoReserved.ToString(), UnityAllocated.ToString(), unityReserved.ToString(),
-                Value(WorkingSet), Value(privateBytes), Value(_hasProcess ? _process.PeakWorkingSet : -1),
-                _hasProcess ? CaptureWriter.Number((Stopwatch.GetTimestamp() - _process.SampleTicks) * 1000.0 / Stopwatch.Frequency) : "",
-                CaptureWriter.Csv(_processStatus), Delta(MonoUsed, _previousMono), Delta(MonoUsed, _firstMono),
+            double processAgeMs = _hasProcess
+                ? (Stopwatch.GetTimestamp() - _process.SampleTicks) * 1000.0 / Stopwatch.Frequency : double.NaN;
+            _writer.MemoryTrend(new MemoryTrendRecord(elapsedMs, _startUtc.AddMilliseconds(elapsedMs),
+                frame, scene, _sceneVisit, reason, MonoUsed, monoReserved, UnityAllocated, unityReserved,
+                WorkingSet, privateBytes, _hasProcess ? _process.PeakWorkingSet : -1, processAgeMs, _processStatus,
+                Delta(MonoUsed, _previousMono), Delta(MonoUsed, _firstMono),
                 Delta(privateBytes, _previousPrivate), Delta(privateBytes, _firstPrivate),
-                reason == "settled-menu" ? Delta(MonoUsed, _previousMenuMono) : "",
-                reason == "settled-menu" ? Delta(privateBytes, _previousMenuPrivate) : "",
-                gc0.ToString(), gc1.ToString(), gc2.ToString(), (gc0 - _gc0).ToString(), (gc1 - _gc1).ToString(), (gc2 - _gc2).ToString()));
+                reason == "settled-menu" ? Delta(MonoUsed, _previousMenuMono) : null,
+                reason == "settled-menu" ? Delta(privateBytes, _previousMenuPrivate) : null,
+                gc0, gc1, gc2, gc0 - _gc0, gc1 - _gc1, gc2 - _gc2));
             _previousMono = MonoUsed; _previousPrivate = privateBytes;
             _gc0 = gc0; _gc1 = gc1; _gc2 = gc2;
         }
@@ -133,7 +133,7 @@ namespace BSProfiler
             }
             catch (Exception ex)
             {
-                _writer.Event(CaptureWriter.Number(elapsedMs) + ",snapshot-request-error," + CaptureWriter.Csv(ex.Message));
+                _writer.Event(elapsedMs, "snapshot-request-error", ex.Message);
                 return;
             }
             // The label cannot become a path, and snapshots never replace earlier files.
@@ -172,7 +172,7 @@ namespace BSProfiler
         }
 
         private static string Value(long value) => value < 0 ? "" : value.ToString();
-        private static string Delta(long value, long baseline) => value < 0 || baseline < 0 ? "" : (value - baseline).ToString();
+        private static long? Delta(long value, long baseline) => value < 0 || baseline < 0 ? (long?)null : value - baseline;
         public void Dispose() { _disposed = true; Retention?.Dispose(); }
     }
 }
