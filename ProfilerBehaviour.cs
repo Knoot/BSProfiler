@@ -216,7 +216,7 @@ namespace BSProfiler
             }
             session.AppendLine("Callback installation complete: " + (_callbackProfiler?.InstallationComplete ?? false));
             session.AppendLine(_callbackTracing
-                ? "Callback setup is incremental on the main thread, soft 2 ms work slices; individual discovery/patch operations can exceed the slice. Callback startup coverage is partial until callback-install-finished. Installation and active hooks can create CPU/GC stalls; do not treat their cost as normal game behavior."
+                ? "Callback setup is incremental on the main thread only while MainMenu is active, soft 2 ms work slices; individual discovery/patch operations can exceed the slice. Installation wall time includes scene waits. Callback startup coverage is partial until callback-install-finished. Installation and active hooks can create CPU/GC stalls; do not treat their cost as normal game behavior."
                 : "Callback instrumentation is disabled. Callback/assembly attribution, callback allocation, frame-evidence and callback receiver retention are unavailable. Frame/native markers, GC, process memory, startup phases and scene/log events remain active.");
             session.AppendLine("Select a mode in UserData/BSProfiler/mode.txt before launch. With no mode.txt, full-callbacks.enabled still selects Full; otherwise Passive. Early process/IPA loading before capture requires game logs or an external trace.");
             session.AppendLine("Main thread ID: " + System.Threading.Thread.CurrentThread.ManagedThreadId);

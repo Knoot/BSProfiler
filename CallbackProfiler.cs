@@ -78,10 +78,28 @@ namespace BSProfiler
             yield return null;
             long start = Stopwatch.GetTimestamp();
             long workTicks = 0;
+            bool waitingForMenu = false;
             using (IEnumerator<object?> steps = Install(_directory, _gameRoot))
             {
                 while (!_disposed)
                 {
+                    // Never start another discovery/patch slice outside the main menu.
+                    string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+                    if (scene != "MainMenu")
+                    {
+                        if (!waitingForMenu)
+                        {
+                            waitingForMenu = true;
+                            _writer.Event(ElapsedMs(), "callback-install-paused", "scene=" + scene + "; hooks=" + HookCount);
+                        }
+                        yield return null;
+                        continue;
+                    }
+                    if (waitingForMenu)
+                    {
+                        waitingForMenu = false;
+                        _writer.Event(ElapsedMs(), "callback-install-resumed", "scene=" + scene + "; hooks=" + HookCount);
+                    }
                     long before = Stopwatch.GetTimestamp();
                     bool more;
                     _installing = true;
