@@ -297,9 +297,13 @@ namespace BSProfiler
                                 CaptureWriter.Csv(kind), CaptureWriter.Csv(path), "omitted: extra hook limit", CaptureWriter.Csv(descriptor.Signature)));
                             continue;
                         }
-                        _samples[method] = new Sample(descriptor);
-                        if (!_assemblies.ContainsKey(descriptor.Assembly))
-                            _assemblies.Add(descriptor.Assembly, new Sample(new Descriptor(descriptor.Assembly, "")));
+                        if (!_assemblies.TryGetValue(descriptor.Assembly, out Sample assemblySample))
+                        {
+                            assemblySample = new Sample(new Descriptor(descriptor.Assembly, ""));
+                            _assemblies.Add(descriptor.Assembly, assemblySample);
+                        }
+                        // Bind the aggregate before publishing the method sample to the hooks.
+                        _samples[method] = new Sample(descriptor, assemblySample);
                         string status = "installed";
                         long patchStart = Stopwatch.GetTimestamp();
                         try
@@ -391,7 +395,7 @@ namespace BSProfiler
             bool crossing = gc0 > 0 || gc1 > 0 || gc2 > 0;
             if (sample.Calls == 0) profiler._frameSamples.Add(sample);
             sample.Add(ticks, selfTicks, bytes, crossing);
-            Sample assembly = profiler._assemblies[sample.Descriptor.Assembly];
+            Sample assembly = sample.AssemblySample;
             if (assembly.Calls == 0) profiler._frameAssemblies.Add(assembly);
             assembly.Add(ticks, selfTicks, bytes, crossing);
             if (__state.Index == 0) { profiler._rootTicks += ticks; if (crossing) profiler._rootGcCrossings++; }
@@ -560,13 +564,19 @@ namespace BSProfiler
         private sealed class Sample
         {
             public readonly Descriptor Descriptor;
+            public readonly Sample AssemblySample;
             public int Calls;
             public long TotalTicks;
             public long SelfTicks, NoGcTicks, GcTicks;
             public long MaxTicks;
             public long Bytes, MaxBytes, WindowBytes, WindowMaxBytes, WindowTicks;
             public int Crossings, WindowCalls, WindowCrossings;
-            public Sample(Descriptor descriptor) => Descriptor = descriptor;
+            public Sample(Descriptor descriptor, Sample? assemblySample = null)
+            {
+                Descriptor = descriptor;
+                // An aggregate points to itself; method samples point to their shared aggregate.
+                AssemblySample = assemblySample ?? this;
+            }
             public void Add(long ticks, long selfTicks, long bytes, bool crossing)
             {
                 Calls++;
