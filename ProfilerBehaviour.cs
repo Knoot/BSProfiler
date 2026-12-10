@@ -79,7 +79,7 @@ namespace BSProfiler
         private bool _stopped;
         private string? _captureDirectory;
         private bool _fullCallbacks;
-        private readonly List<string> _startupEvents = new List<string>();
+        private readonly List<EventRecord> _startupEvents = new List<EventRecord>();
 
         private void Awake()
         {
@@ -109,7 +109,7 @@ namespace BSProfiler
                     StartupPhase("callback-setup", () => _callbackProfiler = new CallbackProfiler(directory, root, _writer!, _startTicks, _memoryTracker!.Retention!));
                 if (memoryDiagnostics)
                     StartupPhase("memory-parser-hooks", () => _memoryDiagnostics = new MemoryDiagnostics(_writer!, _startTicks));
-                foreach (string row in _startupEvents) _writer!.Event(row);
+                foreach (EventRecord row in _startupEvents) _writer!.Event(row);
                 _startupEvents.Clear();
                 WriteSession(directory);
                 Plugin.Log?.Info(_fullCallbacks
@@ -153,8 +153,8 @@ namespace BSProfiler
             finally
             {
                 long end = Stopwatch.GetTimestamp();
-                _startupEvents.Add(CaptureWriter.Number((end - _startTicks) * 1000.0 / Stopwatch.Frequency) +
-                    ",startup-phase," + CaptureWriter.Csv(name + "; start_ms=" + CaptureWriter.Number((start - _startTicks) * 1000.0 / Stopwatch.Frequency) +
+                _startupEvents.Add(new EventRecord((end - _startTicks) * 1000.0 / Stopwatch.Frequency,
+                    "startup-phase", name + "; start_ms=" + CaptureWriter.Number((start - _startTicks) * 1000.0 / Stopwatch.Frequency) +
                     "; work_ms=" + CaptureWriter.Number((end - start) * 1000.0 / Stopwatch.Frequency) +
                     "; managed_heap_delta_bytes=" + (UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() - heap) +
                     "; gc_delta=" + (GC.CollectionCount(0) - gc0) + "/" + (GC.CollectionCount(1) - gc1) + "/" + (GC.CollectionCount(2) - gc2)));
@@ -253,6 +253,7 @@ namespace BSProfiler
                 : "Snapshot requests disabled; request files are not consumed.");
             session.AppendLine("Slow-call detail: >=8 ms, GC crossing, exception, or focus callback; max 32 rows per second.");
             session.AppendLine("Writer self-profiling: writer-status.txt reports worker lifetime wall time, Windows thread CPU time, record/flush elapsed time, calibrated worker managed allocation delta (empty if unavailable), written frame rows and approximately 1 s queue-depth samples. These are partial, overlapping measurements, not total profiler overhead. Sampled queue max is not an exact peak; worker CPU excludes final status writing.");
+            session.AppendLine("ProfilerBehaviour events and incidents use immutable writer-side CSV serialization; event detail text is still composed on its producer. Other diagnostic producers may submit preformatted rows.");
             session.AppendLine("Summary percentiles: nearest rank over the first min(frames, 4096) samples per window; mean and worst cover all observed frames. Sorting and CSV formatting run on the writer thread.");
             session.AppendLine("Recorder values can lag Update wall-clock samples; inspect neighboring frames.");
             session.AppendLine("Callback time and allocation totals are inclusive; nested rows must not be summed.");
@@ -318,10 +319,10 @@ namespace BSProfiler
             bool observedGc = gc0 != _frameGcCounts[0] || gc1 != _frameGcCounts[1] || gc2 != _frameGcCounts[2];
             if (gc0 != _frameGcCounts[0] || gc1 != _frameGcCounts[1] || gc2 != _frameGcCounts[2])
             {
-                _writer.Event(CaptureWriter.Number(elapsedMs) + ",gc-observed," + CaptureWriter.Csv(
+                _writer.Event(elapsedMs, "gc-observed",
                     "frame=" + Time.frameCount + "; gc_delta=" + (gc0 - _frameGcCounts[0]) + "/" + (gc1 - _frameGcCounts[1]) + "/" +
                     (gc2 - _frameGcCounts[2]) + "; main_thread_alloc_bytes=" + allocationDelta +
-                    "; no caller attribution for automatic/native collections"));
+                    "; no caller attribution for automatic/native collections");
             }
             _frameGcCounts[0] = gc0; _frameGcCounts[1] = gc1; _frameGcCounts[2] = gc2;
             double gcBytes = allocationDelta < 0 ? double.NaN : allocationDelta;
@@ -459,11 +460,9 @@ namespace BSProfiler
         private void CloseIncident()
         {
             if (_writer == null || _incidentSlowFrames == 0) return;
-            _writer.Incident(string.Join(",", CaptureWriter.Number(_incidentStartMs), CaptureWriter.Number(_incidentLastSlowMs),
-                CaptureWriter.Csv(_incidentScene), _incidentSlowFrames.ToString(), _incidentPeakFrame.ToString(),
-                CaptureWriter.Number(_incidentPeakMs), CaptureWriter.Number(_incidentPeakCpuMs),
-                CaptureWriter.Number(_incidentPeakGpuMs), _incidentPeakGcBytes < 0 ? "" : _incidentPeakGcBytes.ToString(),
-                CaptureWriter.Number(_incidentThresholdMs)));
+            _writer.Incident(new IncidentRecord(_incidentStartMs, _incidentLastSlowMs, _incidentScene,
+                _incidentSlowFrames, _incidentPeakFrame, _incidentPeakMs, _incidentPeakCpuMs,
+                _incidentPeakGpuMs, _incidentPeakGcBytes, _incidentThresholdMs));
             _incidentSlowFrames = 0;
         }
 
@@ -507,24 +506,24 @@ namespace BSProfiler
         private void SceneChanged(Scene previous, Scene current)
         {
             _scene = current.name;
-            _writer?.Event(CaptureWriter.Number(ElapsedMs()) + ",scene," + CaptureWriter.Csv(previous.name + " -> " + current.name));
+            _writer?.Event(ElapsedMs(), "scene", previous.name + " -> " + current.name);
         }
 
         private void SceneLoaded(Scene scene, LoadSceneMode mode) => _writer?.Event(
-            CaptureWriter.Number(ElapsedMs()) + ",scene-loaded," + CaptureWriter.Csv(scene.name + "; mode=" + mode));
+            ElapsedMs(), "scene-loaded", scene.name + "; mode=" + mode);
 
         private void SceneUnloaded(Scene scene) => _writer?.Event(
-            CaptureWriter.Number(ElapsedMs()) + ",scene-unloaded," + CaptureWriter.Csv(scene.name));
+            ElapsedMs(), "scene-unloaded", scene.name);
 
         private void OnApplicationFocus(bool focused) => _writer?.Event(
-            CaptureWriter.Number(ElapsedMs()) + ",focus," + CaptureWriter.Csv(focused ? "Focused" : "Unfocused"));
+            ElapsedMs(), "focus", focused ? "Focused" : "Unfocused");
 
         private void LogReceived(string message, string stackTrace, LogType type)
         {
             if (type == LogType.Log) return;
             string detail = message + (string.IsNullOrEmpty(stackTrace) ? "" : "\n" + stackTrace);
             if (detail.Length > 6000) detail = detail.Substring(0, 6000);
-            _writer?.Event(CaptureWriter.Number(ElapsedMs()) + "," + CaptureWriter.Csv(type.ToString()) + "," + CaptureWriter.Csv(detail));
+            _writer?.Event(ElapsedMs(), type.ToString(), detail);
         }
 
         private double ElapsedMs() => (Stopwatch.GetTimestamp() - _startTicks) * 1000.0 / Stopwatch.Frequency;
@@ -541,7 +540,7 @@ namespace BSProfiler
             Application.logMessageReceivedThreaded -= LogReceived;
             CloseIncident();
             WriteSummary(ElapsedMs());
-            _writer?.Event(CaptureWriter.Number(ElapsedMs()) + ",stop," + CaptureWriter.Csv("Capture stopped"));
+            _writer?.Event(ElapsedMs(), "stop", "Capture stopped");
             if (_captureDirectory != null)
             {
                 try { WriteSession(_captureDirectory); }

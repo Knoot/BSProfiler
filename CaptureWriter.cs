@@ -99,7 +99,7 @@ namespace BSProfiler
         }
 
         public bool Frame(FrameRecord frame) => Enqueue(new Entry(frame));
-        public void Incident(string line) => Enqueue(1, line);
+        public void Incident(IncidentRecord record) => Enqueue(new Entry(1, record));
         public SummaryRecord? RentSummary()
         {
             if (_summaryPool.TryDequeue(out SummaryRecord summary)) return summary;
@@ -115,7 +115,10 @@ namespace BSProfiler
         }
 
         public bool Summary(SummaryRecord summary) => Enqueue(new Entry(summary));
+        // Keep the legacy preformatted path until the remaining producers migrate.
         public void Event(string line) => Enqueue(3, line);
+        public void Event(EventRecord record) => Enqueue(new Entry(3, record));
+        public void Event(double elapsedMs, string kind, string detail) => Event(new EventRecord(elapsedMs, kind, detail));
         public void Callback(string line) => Enqueue(4, line);
         public void Allocation(string line) => Enqueue(5, line);
         public void Memory(string line) => Enqueue(6, line);
@@ -185,6 +188,8 @@ namespace BSProfiler
                             }
                             else if (entry.Summary != null)
                                 _streams[2].WriteLine(entry.Summary.Serialize());
+                            else if (entry.Diagnostic != null)
+                                _streams[entry.Kind].WriteLine(entry.Diagnostic.Serialize());
                             else _streams[entry.Kind].WriteLine(entry.Line);
                             Interlocked.Increment(ref _written);
                             _telemetry.RecordCompleted(entry.Frame != null);
@@ -308,9 +313,11 @@ namespace BSProfiler
             public readonly string? Line;
             public readonly FrameRecord? Frame;
             public readonly SummaryRecord? Summary;
-            public Entry(byte kind, string line) { Kind = kind; Line = line; Frame = null; Summary = null; }
-            public Entry(FrameRecord frame) { Kind = 0; Line = null; Frame = frame; Summary = null; }
-            public Entry(SummaryRecord summary) { Kind = 2; Line = null; Frame = null; Summary = summary; }
+            public readonly DiagnosticRecord? Diagnostic;
+            public Entry(byte kind, string line) { Kind = kind; Line = line; Frame = null; Summary = null; Diagnostic = null; }
+            public Entry(FrameRecord frame) { Kind = 0; Line = null; Frame = frame; Summary = null; Diagnostic = null; }
+            public Entry(SummaryRecord summary) { Kind = 2; Line = null; Frame = null; Summary = summary; Diagnostic = null; }
+            public Entry(byte kind, DiagnosticRecord diagnostic) { Kind = kind; Line = null; Frame = null; Summary = null; Diagnostic = diagnostic; }
         }
     }
 }

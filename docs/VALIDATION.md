@@ -215,6 +215,17 @@ Keep all schema-7 CSV headers and accounting unchanged. Worker-owned fields are 
 - Confirm queue sample count >0 for a normal session, sampled mean between zero and sampled max, sampled max <=4096. Verify in a harness with idle/loaded writer, controlled queue buildup, unsupported counter, shutdown, fault and blocked disk. No exact high-water or periodic worker timeline is claimed.
 - Total observer cost still requires a matched no-profiler control and coverage of other instrumentation paths. No test of this patch is claimed yet.
 
+### B.05 observed PCMod result
+
+Session `20261210-033919-7348` (1.40.8, Passive, PCMod/F8, schema 7, MVID `fc7ae9fa-8978-4c40-a3a8-93367987b991`): 79,210 frame rows, 79,868 writer-owned rows, all accepted/written/flush-confirmed; 14 structurally valid CSV files. Rejected, abandoned, unconfirmed and both pool exhaustion counts are zero; status completed, failure none. Worker wall 504,445.211 ms, CPU 2,593.75 ms (~0.514% of one logical processor), record elapsed 1,239.274 ms, flush elapsed 15.531 ms; allocation unavailable. 498 queue samples, mean 0.01, sampled max 3. CPU normalized by written frame rows is 32.75 us/frame, not a gameplay-only measure. GameCore 66,277 rows; previous Update mean/P50/P95/P99/max 9.39/9/13/16/156 us; frame P95/P99 6.220/6.280 ms, seven intervals >=50 ms. Whole-session previous Update mean 9.55 us. Single normal run; unsupported allocation and fault/long-session tests remain open. CPU and elapsed costs must not be treated as equivalent or summed into a validated overhead metric.
+
+## B.06 (0008) — immutable event and incident records
+
+ProfilerBehaviour event and incident CSV serialization now runs on the writer. Event detail composition (including startup and GC context) remains on the producer; the record stores a timestamp and immutable strings, and incident records copy all scalar values. No Unity API on the worker. Legacy preformatted Event calls from other components are retained. This introduces one small object per migrated low-frequency event/incident and one reference per queue entry, not a per-frame allocation. CSV headers and logical fields are unchanged; event kind is now consistently quoted for migrated events (CSV-equivalent). No schema bump. No changed incident thresholds or event sampling. Rejections and abandoned entries use existing writer accounting. No new pool.
+
+- Repeat PCMod/F8; check all CSV field counts, event kind/detail values including startup, GC, scene, focus and stop; confirm multiline/quoted log entries parse as one logical row if present. Incident field order, blank unavailable readings, units and timestamps must remain unchanged. Confirm writer totals against CSV rows, zero losses in normal operation, and compare self-profiling totals with 0007. A single run cannot establish small overhead changes.
+- Remaining producers (memory trend, snapshots, callback/retention diagnostics, legacy event calls), message composition, fault and contention tests are not completed by this patch.
+
 ## Later-stage regression tests
 
 - Writer: bounded queue saturation, concurrent producers, ownership of sample buffers, CSV escaping/culture/missing cells, injected I/O failure, partial initialization, shutdown races and accepted/rejected/abandoned record accounting.
