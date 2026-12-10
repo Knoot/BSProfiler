@@ -119,15 +119,15 @@ namespace BSProfiler
         public void Event(string line) => Enqueue(3, line);
         public void Event(EventRecord record) => Enqueue(new Entry(3, record));
         public void Event(double elapsedMs, string kind, string detail) => Event(new EventRecord(elapsedMs, kind, detail));
-        public void Callback(string line) => Enqueue(4, line);
-        public void Allocation(string line) => Enqueue(5, line);
+        public void Callback(CallbackSpikeRecord record) => Enqueue(new Entry(4, record));
+        public void Allocation(CallbackAllocationRecord record) => Enqueue(new Entry(5, record));
         public void Memory(MemoryOperationRecord record) => Enqueue(new Entry(6, record));
         public void SlowCall(string line) => Enqueue(7, line);
         public void MemoryTrend(MemoryTrendRecord record) => Enqueue(new Entry(8, record));
         public void ModMemory(ModMemoryRecord record) => Enqueue(new Entry(9, record));
         public void ModField(ModFieldRecord record) => Enqueue(new Entry(10, record));
         public void Snapshot(SnapshotRecord record) => Enqueue(new Entry(11, record));
-        public void FrameEvidence(string line) => Enqueue(12, line);
+        public void FrameEvidence(FrameEvidenceRecord record) => Enqueue(new Entry(12, record));
 
         private void Enqueue(byte kind, string line) => Enqueue(new Entry(kind, line));
 

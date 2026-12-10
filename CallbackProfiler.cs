@@ -435,12 +435,9 @@ namespace BSProfiler
         {
             if (frameMs >= thresholdMs)
             {
-                writer.FrameEvidence(string.Join(",", CaptureWriter.Number(elapsedMs), frame.ToString(), CaptureWriter.Csv(scene),
-                    CaptureWriter.Number(frameMs), CaptureWriter.Number(_rootTicks * 1000.0 / Stopwatch.Frequency),
-                    CaptureWriter.Number(_hookTicks * 1000.0 / Stopwatch.Frequency), _rootGcCrossings.ToString(),
-                    observedGc ? "1" : "0", CaptureWriter.Number(gcMarkerMs), DepthDropped.ToString(),
-                    observedGc || _rootGcCrossings > 0 ? "GC overlap; do not assign whole span to mod" :
-                    "Compare root spans; uncovered native/game/background/wait work possible"));
+                writer.FrameEvidence(new FrameEvidenceRecord(elapsedMs, frame, scene, frameMs,
+                    _rootTicks * 1000.0 / Stopwatch.Frequency, _hookTicks * 1000.0 / Stopwatch.Frequency,
+                    _rootGcCrossings, observedGc, gcMarkerMs, DepthDropped));
                 foreach (Sample sample in _frameAssemblies.OrderByDescending(s => s.TotalTicks).Take(8))
                     Write(writer, elapsedMs, frame, scene, frameMs, "assembly", sample);
                 foreach (Sample sample in _frameSamples.OrderByDescending(s => s.TotalTicks).Take(20))
@@ -466,25 +463,23 @@ namespace BSProfiler
 
         private void WriteAllocation(CaptureWriter writer, double elapsedMs, int frame, string scene, string scope, Sample sample)
         {
-            writer.Allocation(string.Join(",", CaptureWriter.Number(elapsedMs), CaptureWriter.Number(elapsedMs - _allocationWindowStartMs),
-                frame.ToString(), CaptureWriter.Csv(scene), scope, CaptureWriter.Csv(sample.Descriptor.Assembly), CaptureWriter.Csv(sample.Descriptor.Callback),
-                sample.WindowCalls.ToString(), sample.WindowBytes.ToString(), sample.WindowMaxBytes.ToString(),
-                CaptureWriter.Number(sample.WindowTicks * 1000.0 / Stopwatch.Frequency), sample.WindowCrossings.ToString()));
+            writer.Allocation(new CallbackAllocationRecord(elapsedMs, elapsedMs - _allocationWindowStartMs,
+                frame, scene, scope, sample.Descriptor.Assembly, sample.Descriptor.Callback,
+                sample.WindowCalls, sample.WindowBytes, sample.WindowMaxBytes,
+                sample.WindowTicks * 1000.0 / Stopwatch.Frequency, sample.WindowCrossings));
         }
 
         private static void Write(CaptureWriter writer, double elapsedMs, int frame, string scene, double frameMs,
             string scope, Sample sample)
         {
-            writer.Callback(string.Join(",", CaptureWriter.Number(elapsedMs), frame.ToString(),
-                CaptureWriter.Csv(scene), CaptureWriter.Number(frameMs), scope,
-                CaptureWriter.Csv(sample.Descriptor.Assembly), CaptureWriter.Csv(sample.Descriptor.Callback),
-                sample.Calls.ToString(), CaptureWriter.Number(sample.TotalTicks * 1000.0 / Stopwatch.Frequency),
-                CaptureWriter.Number(sample.MaxTicks * 1000.0 / Stopwatch.Frequency),
-                AllocationDiagnostics.AllocationCounterAvailable ? sample.Bytes.ToString() : "",
-                AllocationDiagnostics.AllocationCounterAvailable ? sample.MaxBytes.ToString() : "", sample.Crossings.ToString(),
-                CaptureWriter.Number(sample.SelfTicks * 1000.0 / Stopwatch.Frequency),
-                CaptureWriter.Number(sample.NoGcTicks * 1000.0 / Stopwatch.Frequency),
-                CaptureWriter.Number(sample.GcTicks * 1000.0 / Stopwatch.Frequency), CaptureWriter.Csv(sample.Descriptor.Signature)));
+            bool allocationAvailable = AllocationDiagnostics.AllocationCounterAvailable;
+            writer.Callback(new CallbackSpikeRecord(elapsedMs, frame, scene, frameMs, scope,
+                sample.Descriptor.Assembly, sample.Descriptor.Callback, sample.Calls,
+                sample.TotalTicks * 1000.0 / Stopwatch.Frequency, sample.MaxTicks * 1000.0 / Stopwatch.Frequency,
+                allocationAvailable ? (long?)sample.Bytes : null, allocationAvailable ? (long?)sample.MaxBytes : null,
+                sample.Crossings, sample.SelfTicks * 1000.0 / Stopwatch.Frequency,
+                sample.NoGcTicks * 1000.0 / Stopwatch.Frequency, sample.GcTicks * 1000.0 / Stopwatch.Frequency,
+                sample.Descriptor.Signature));
         }
 
         private static bool IsInstrumentationFramework(Assembly assembly)
