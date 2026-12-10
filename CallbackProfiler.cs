@@ -114,6 +114,23 @@ namespace BSProfiler
             var finalizer = new HarmonyMethod(typeof(CallbackProfiler).GetMethod(nameof(End), BindingFlags.NonPublic | BindingFlags.Static));
             var catalog = _catalog;
             var slice = Stopwatch.StartNew();
+            // Optional exact simple-name allowlist. A missing file preserves legacy Full;
+            // an existing empty file deliberately selects no callback assemblies.
+            string allowPath = Path.Combine(Path.GetDirectoryName(directory)!, "callback-assemblies.txt");
+            HashSet<string>? allowedAssemblies = null;
+            try
+            {
+                allowedAssemblies = new HashSet<string>(File.ReadAllLines(allowPath)
+                    .Select(line => line.Trim()).Where(line => line.Length != 0 && !line.StartsWith("#", StringComparison.Ordinal)),
+                    StringComparer.OrdinalIgnoreCase);
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+            var selectedAssemblies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string selection = allowedAssemblies == null ? "unrestricted (quarantine applies)" :
+                "allowlist: " + string.Join(", ", allowedAssemblies.OrderBy(name => name, StringComparer.OrdinalIgnoreCase));
+            Plugin.Log?.Info("BSProfiler callback selection: " + selection);
+            _writer.Event(ElapsedMs(), "callback-selection", selection);
 
             try
             {
@@ -146,10 +163,18 @@ namespace BSProfiler
                         _writer.Event(CaptureWriter.Number(ElapsedMs()) + ",callback-assembly-skipped," + CaptureWriter.Csv("NalulunaCounters; " + reason));
                         continue;
                     }
+                    string assemblyName = assembly.GetName().Name ?? "";
+                    if (allowedAssemblies != null && !allowedAssemblies.Contains(assemblyName))
+                    {
+                        const string reason = "skipped: not in callback assembly allowlist";
+                        catalog.Add(string.Join(",", CaptureWriter.Csv(assemblyName), "", "", CaptureWriter.Csv(source), CaptureWriter.Csv(reason), ""));
+                        continue;
+                    }
                     Type[] discovered;
                     try { discovered = assembly.GetTypes(); }
                     catch (ReflectionTypeLoadException ex) { discovered = ex.Types.Where(t => t != null).Cast<Type>().ToArray(); }
                     assemblyTypes.Add(assembly, discovered);
+                    selectedAssemblies.Add(assemblyName);
                     // Extra discovery belongs to mod assemblies; reflection/JIT/serializer libraries
                     // must not consume hook budgets or intercept the machinery that installs hooks.
                     if (source.StartsWith(plugins, StringComparison.OrdinalIgnoreCase))
@@ -161,6 +186,16 @@ namespace BSProfiler
                 if (slice.Elapsed.TotalMilliseconds >= 2) { yield return null; slice.Restart(); }
             }
             DiscoveryFailures = discoveryFailures;
+            if (allowedAssemblies != null)
+            {
+                foreach (string name in allowedAssemblies.Except(selectedAssemblies, StringComparer.OrdinalIgnoreCase))
+                {
+                    const string reason = "requested assembly not selected (unloaded, excluded or discovery failed)";
+                    catalog.Add(string.Join(",", CaptureWriter.Csv(name), "", "", "", CaptureWriter.Csv(reason), ""));
+                    Plugin.Log?.Warn("BSProfiler callback selection: " + name + "; " + reason);
+                }
+            }
+            _writer.Event(ElapsedMs(), "callback-selection-result", "selected_assemblies=" + selectedAssemblies.Count);
             foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
             {
                 string path;
