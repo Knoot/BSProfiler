@@ -90,4 +90,48 @@ namespace BSProfiler
             DeltaOrEmpty(_menuMonoDelta), DeltaOrEmpty(_menuPrivateDelta), Integer(_gc0), Integer(_gc1), Integer(_gc2),
             Integer(_gcDelta0), Integer(_gcDelta1), Integer(_gcDelta2));
     }
+
+    internal sealed class MemoryOperationRecord : DiagnosticRecord
+    {
+        private readonly double _elapsedMs, _durationMs, _startMs;
+        private readonly int _frame, _threadId, _gc0, _gc1, _gc2, _startFrame;
+        private readonly string? _scene, _operation, _exception, _stack, _startScene, _kind;
+
+        public MemoryOperationRecord(double elapsedMs, int frame, string scene, int threadId,
+            string operation, double durationMs, int gc0, int gc1, int gc2, string? exception,
+            string? stack, double startMs, int startFrame, string? startScene, string kind)
+        {
+            _elapsedMs = elapsedMs; _frame = frame; _scene = scene; _threadId = threadId;
+            _operation = operation; _durationMs = durationMs; _gc0 = gc0; _gc1 = gc1; _gc2 = gc2;
+            _exception = exception; _stack = stack; _startMs = startMs; _startFrame = startFrame;
+            _startScene = startScene; _kind = kind;
+        }
+
+        private static string Integer(int value) => value.ToString(CultureInfo.InvariantCulture);
+        public override string Serialize() => string.Join(",", CaptureWriter.Number(_elapsedMs),
+            Integer(_frame), CaptureWriter.Csv(_scene), Integer(_threadId), CaptureWriter.Csv(_operation),
+            CaptureWriter.Number(_durationMs), Integer(_gc0), Integer(_gc1), Integer(_gc2),
+            CaptureWriter.Csv(_exception), CaptureWriter.Csv(_stack), CaptureWriter.Number(_startMs),
+            Integer(_startFrame), CaptureWriter.Csv(_startScene), CaptureWriter.Csv(_kind));
+    }
+
+    internal sealed class SnapshotRecord : DiagnosticRecord
+    {
+        private readonly double _elapsedMs, _durationMs;
+        private readonly int _frame;
+        private readonly string? _scene, _path, _status, _detail;
+        private readonly long? _bytes;
+
+        public SnapshotRecord(double elapsedMs, int frame, string scene, string? path,
+            string status, double durationMs = double.NaN, long? bytes = null, string? detail = null)
+        {
+            _elapsedMs = elapsedMs; _frame = frame; _scene = scene; _path = path;
+            _status = status; _durationMs = durationMs; _bytes = bytes; _detail = detail;
+        }
+
+        public override string Serialize() => string.Join(",", CaptureWriter.Number(_elapsedMs),
+            _frame.ToString(CultureInfo.InvariantCulture), CaptureWriter.Csv(_scene), CaptureWriter.Csv(_path),
+            CaptureWriter.Csv(_status), CaptureWriter.Number(_durationMs),
+            _bytes.HasValue ? _bytes.Value.ToString(CultureInfo.InvariantCulture) : "", CaptureWriter.Csv(_detail));
+    }
 }

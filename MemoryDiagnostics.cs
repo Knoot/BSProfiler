@@ -105,14 +105,14 @@ namespace BSProfiler
             long now = Stopwatch.GetTimestamp();
             try
             {
-                active._writer.Memory(string.Join(",", CaptureWriter.Number((now - active._startTicks) * 1000.0 / Stopwatch.Frequency),
-                    Volatile.Read(ref active._frame).ToString(), CaptureWriter.Csv(Volatile.Read(ref active._scene)),
-                    Thread.CurrentThread.ManagedThreadId.ToString(), CaptureWriter.Csv(__originalMethod.DeclaringType?.FullName + "." + __originalMethod),
-                    CaptureWriter.Number((now - __state.Ticks) * 1000.0 / Stopwatch.Frequency),
-                    (GC.CollectionCount(0) - __state.Gc0).ToString(), (GC.CollectionCount(1) - __state.Gc1).ToString(),
-                    (GC.CollectionCount(2) - __state.Gc2).ToString(), CaptureWriter.Csv(__exception?.GetType().FullName), CaptureWriter.Csv(__state.Stack),
-                    CaptureWriter.Number((__state.Ticks - active._startTicks) * 1000.0 / Stopwatch.Frequency), __state.Frame.ToString(),
-                    CaptureWriter.Csv(__state.Scene), __originalMethod.DeclaringType?.Assembly.GetName().Name == "CustomJSONData" ? "json-parser" : "explicit-memory-operation"));
+                active._writer.Memory(new MemoryOperationRecord((now - active._startTicks) * 1000.0 / Stopwatch.Frequency,
+                    Volatile.Read(ref active._frame), Volatile.Read(ref active._scene),
+                    Thread.CurrentThread.ManagedThreadId, __originalMethod.DeclaringType?.FullName + "." + __originalMethod,
+                    (now - __state.Ticks) * 1000.0 / Stopwatch.Frequency,
+                    GC.CollectionCount(0) - __state.Gc0, GC.CollectionCount(1) - __state.Gc1,
+                    GC.CollectionCount(2) - __state.Gc2, __exception?.GetType().FullName, __state.Stack,
+                    (__state.Ticks - active._startTicks) * 1000.0 / Stopwatch.Frequency, __state.Frame,
+                    __state.Scene, __originalMethod.DeclaringType?.Assembly.GetName().Name == "CustomJSONData" ? "json-parser" : "explicit-memory-operation"));
             }
             catch { } // Preserve the original operation and any original exception.
         }

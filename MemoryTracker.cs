@@ -73,9 +73,8 @@ namespace BSProfiler
                     if (_snapshotActive && !_snapshotTimeoutReported && elapsedMs >= _snapshotDeadline)
                     {
                         _snapshotTimeoutReported = true;
-                        _writer.Snapshot(string.Join(",", CaptureWriter.Number(elapsedMs), _snapshotFrame.ToString(),
-                            CaptureWriter.Csv(_snapshotScene), CaptureWriter.Csv(_snapshotPath), "timed-out,,",
-                            CaptureWriter.Csv("No completion callback within 60 seconds; waiting without starting another capture")));
+                        _writer.Snapshot(new SnapshotRecord(elapsedMs, _snapshotFrame, _snapshotScene, _snapshotPath,
+                            "timed-out", detail: "No completion callback within 60 seconds; waiting without starting another capture"));
                     }
                 }
                 Sample(elapsedMs, frame, scene, collected ? "gc-observed" : "periodic", gc0, gc1, gc2);
@@ -146,8 +145,7 @@ namespace BSProfiler
             _snapshotPath = path; _snapshotScene = scene; _snapshotFrame = frame;
             _snapshotDeadline = elapsedMs + 60000; _snapshotTimeoutReported = false;
             _snapshotActive = true;
-            _writer.Snapshot(string.Join(",", CaptureWriter.Number(elapsedMs), frame.ToString(), CaptureWriter.Csv(scene),
-                CaptureWriter.Csv(path), "requested,,,"));
+            _writer.Snapshot(new SnapshotRecord(elapsedMs, frame, scene, path, "requested"));
             try
             {
                 MemoryProfiler.TakeSnapshot(path, (file, success) =>
@@ -157,21 +155,20 @@ namespace BSProfiler
                     long bytes = -1;
                     try { if (File.Exists(file)) bytes = new FileInfo(file).Length; }
                     catch { }
-                    _writer.Snapshot(string.Join(",", CaptureWriter.Number((Stopwatch.GetTimestamp() - _startTicks) * 1000.0 / Stopwatch.Frequency),
-                        frame.ToString(), CaptureWriter.Csv(scene), CaptureWriter.Csv(file), success && bytes > 0 ? "complete" : "failed",
-                        CaptureWriter.Number((Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency), Value(bytes),
-                        CaptureWriter.Csv(success && bytes > 0 ? "" : "Runtime snapshot unavailable or empty; no ownership conclusion")));
+                    _writer.Snapshot(new SnapshotRecord((Stopwatch.GetTimestamp() - _startTicks) * 1000.0 / Stopwatch.Frequency,
+                        frame, scene, file, success && bytes > 0 ? "complete" : "failed",
+                        (Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency, bytes < 0 ? (long?)null : bytes,
+                        success && bytes > 0 ? "" : "Runtime snapshot unavailable or empty; no ownership conclusion"));
                 }, CaptureFlags.ManagedObjects | CaptureFlags.NativeObjects);
             }
             catch (Exception ex)
             {
                 _snapshotActive = false;
-                _writer.Snapshot(string.Join(",", CaptureWriter.Number(elapsedMs), frame.ToString(), CaptureWriter.Csv(scene),
-                    CaptureWriter.Csv(path), "failed", CaptureWriter.Number((Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency), "", CaptureWriter.Csv(ex.Message)));
+                _writer.Snapshot(new SnapshotRecord(elapsedMs, frame, scene, path, "failed",
+                    (Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency, detail: ex.Message));
             }
         }
 
-        private static string Value(long value) => value < 0 ? "" : value.ToString();
         private static long? Delta(long value, long baseline) => value < 0 || baseline < 0 ? (long?)null : value - baseline;
         public void Dispose() { _disposed = true; Retention?.Dispose(); }
     }
