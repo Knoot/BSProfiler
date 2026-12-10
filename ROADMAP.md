@@ -34,7 +34,7 @@ Stage indicates primary implementation package, not priority. All P0 requirement
 | ID | Stage | Requirement | Status | Existing baseline / acceptance target |
 |---|---|---|---|---|
 | P0.01 | B | Minimize observer impact | Planned | Move recurring formatting/work off main thread; bounded nonblocking hot path, no forced GC or gameplay patching; measure mean overhead <=0.05 ms/frame in Passive and P95/P99 impact. |
-| P0.02 | B | Self-profiling | Planned | Extend Update/hook/startup evidence with coverage, allocation, worker, queue and drop metrics; mark partial measurements. |
+| P0.02 | B | Self-profiling | In Progress | 0007 adds worker wall/CPU, record/flush elapsed, calibrated allocations and sampled queue depth. Main-thread breakdown, hook/scan/stack costs and profiler memory remain open. |
 | P0.03 | B | Data validity | Planned | Preserve unavailable cells and calibration; explicit metric provenance, units, phase, freshness, coverage and elapsed-vs-CPU semantics. |
 | P0.04 | B | Long-session stability | In Progress | Bound queues/caches, handle overflow and I/O faults, safe shutdown; verify 2–4 hour stability. |
 | P1.01 | B | Background CSV serialization | In Progress | 0005 frame serialization passed PCMod smoke; 0006 adds summary serialization. Other row types and fault tests remain open. |
@@ -98,6 +98,7 @@ AUD-01 through AUD-11 are static findings; AUD-12 and AUD-13 are baseline data a
 | B.01 (0003) | Plugin.cs, CaptureSettings.cs, ProfilerBehaviour.cs, MemoryTracker.cs, MemoryDiagnostics.cs, AllocationDiagnostics.cs, CallbackProfiler.cs, README.md, ROADMAP.md, docs/VALIDATION.md | 1.40.8 passed | Passive VR and PCMod smoke passed; other modes/versions pending. |
 | B.02 (0004) | CaptureWriter.cs, ROADMAP.md, docs/VALIDATION.md | 1.40.8 passed | PCMod smoke passed; 79,866 accepted and flush-confirmed, zero rejected; fault and contention tests pending. |
 | B.03 (0005) | FrameRecord.cs, CaptureWriter.cs, ProfilerBehaviour.cs, ROADMAP.md, docs/VALIDATION.md | 1.40.8 passed | PCMod smoke: 79,831 flush-confirmed, no losses; GameCore Update mean 8.99 us vs 24.02 us in 0004. Fault tests pending. |
-| B.04 (0006) | SummaryRecord.cs, CaptureWriter.cs, ProfilerBehaviour.cs, ROADMAP.md, docs/VALIDATION.md | Pending | Worker summary sorting and CSV serialization; bounded window ownership and documented percentile coverage; validation pending. |
+| B.04 (0006) | SummaryRecord.cs, CaptureWriter.cs, ProfilerBehaviour.cs, ROADMAP.md, docs/VALIDATION.md | 1.40.8 passed | PCMod: 81,338 flush-confirmed; no losses; 52 summary windows recomputed from frames; GameCore summary-frame Update mean 11.24 us vs 165 us in 0005. Stress tests pending. |
+| B.05 (0007) | WriterTelemetry.cs, CaptureWriter.cs, ProfilerBehaviour.cs, ROADMAP.md, docs/VALIDATION.md | Pending | Worker self-profiling and sampled queue depth; runtime and fault tests pending. |
 
 For each subsequent package record requirement IDs, changed files, base/commit, decisions, build and runtime results, overhead measurements, open assumptions, limits and remaining tasks. Record test environment and evidence location in [validation protocol](docs/VALIDATION.md). Do not label a task Validated without evidence.

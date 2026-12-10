@@ -22,6 +22,7 @@ namespace BSProfiler
         private readonly ConcurrentQueue<SummaryRecord> _summaryPool = new ConcurrentQueue<SummaryRecord>();
         private long _summaryPoolExhausted;
         private readonly Thread _thread;
+        private readonly WriterTelemetry _telemetry = new WriterTelemetry();
         private readonly List<StreamWriter> _streams = new List<StreamWriter>(13);
         private readonly object _admission = new object();
         private bool _closed;
@@ -59,6 +60,8 @@ namespace BSProfiler
                 Open("mod-fields.csv", "sample_id,elapsed_ms,frame,scene,assembly,owner_type,observed_instance_id,first_observed_ms,alive_after_observed_gc,field,value_type,kind,count,count_delta,payload_bytes,native_object_bytes");
                 Open("memory-snapshots.csv", "elapsed_ms,request_frame,request_scene,path,status,duration_ms,file_bytes,detail");
                 Open("frame-evidence.csv", "elapsed_ms,frame,scene,frame_ms,root_callback_ms,measured_hook_ms,root_gc_overlap_calls,gc_observed,gc_marker_ms,depth_dropped,evidence");
+                // Keep the shared allocation API calibration on the main thread.
+                _ = AllocationDiagnostics.AllocationCounterAvailable;
                 _thread = new Thread(WriteLoop) { IsBackground = true, Name = "BSProfiler writer" };
                 _thread.Start();
             }
@@ -163,6 +166,7 @@ namespace BSProfiler
         {
             try
             {
+                _telemetry.Start();
                 long lastFlush = Stopwatch.GetTimestamp();
                 var frameLine = new StringBuilder(768);
                 while (true)
@@ -171,6 +175,7 @@ namespace BSProfiler
                     // indefinitely. No producer calls Flush or touches a stream.
                     if (_queue.TryTake(out Entry entry, 1000))
                     {
+                        long recordStart = Stopwatch.GetTimestamp();
                         try
                         {
                             if (entry.Frame != null)
@@ -182,16 +187,20 @@ namespace BSProfiler
                                 _streams[2].WriteLine(entry.Summary.Serialize());
                             else _streams[entry.Kind].WriteLine(entry.Line);
                             Interlocked.Increment(ref _written);
+                            _telemetry.RecordCompleted(entry.Frame != null);
                         }
                         finally
                         {
                             if (entry.Frame != null) ReturnFrame(entry.Frame);
                             if (entry.Summary != null) ReturnSummary(entry.Summary);
+                            _telemetry.AddRecordTicks(Stopwatch.GetTimestamp() - recordStart);
                         }
                     }
                     else if (_queue.IsCompleted) break;
 
                     long now = Stopwatch.GetTimestamp();
+                    // Sample only on the worker, approximately once a second.
+                    if (_telemetry.QueueSampleDue(now)) _telemetry.SampleQueue(now, _queue.Count);
                     if ((now - lastFlush) / (double)Stopwatch.Frequency >= 5)
                     {
                         Flush();
@@ -217,6 +226,7 @@ namespace BSProfiler
                 }
                 CloseStreams();
                 _queue.Dispose();
+                _telemetry.Stop();
                 try
                 {
                     File.WriteAllText(Path.Combine(DirectoryPath, "writer-status.txt"), StatusText(), new UTF8Encoding(false));
@@ -227,9 +237,14 @@ namespace BSProfiler
 
         private void Flush()
         {
-            foreach (StreamWriter writer in _streams) writer.Flush();
-            // Conservative all-stream checkpoint, not fsync or guaranteed disk durability.
-            Interlocked.Exchange(ref _flushed, Interlocked.Read(ref _written));
+            long start = Stopwatch.GetTimestamp();
+            try
+            {
+                foreach (StreamWriter writer in _streams) writer.Flush();
+                // Conservative all-stream checkpoint, not fsync or guaranteed disk durability.
+                Interlocked.Exchange(ref _flushed, Interlocked.Read(ref _written));
+            }
+            finally { _telemetry.AddFlushTicks(Stopwatch.GetTimestamp() - start); }
         }
 
         private void CloseStreams()
@@ -260,7 +275,7 @@ namespace BSProfiler
                 "summary_pool_capacity=" + SummaryPoolCapacity.ToString(CultureInfo.InvariantCulture),
                 "summary_pool_exhausted=" + Interlocked.Read(ref _summaryPoolExhausted).ToString(CultureInfo.InvariantCulture),
                 "failure=" + (Failure?.ToString() ?? "none")
-            }) + Environment.NewLine;
+            }) + Environment.NewLine + _telemetry.StatusText() + Environment.NewLine;
         }
 
         public void Dispose()

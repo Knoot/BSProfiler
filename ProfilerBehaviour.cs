@@ -252,6 +252,7 @@ namespace BSProfiler
                 ? "Snapshot request: write a label to UserData/BSProfiler/memory-snapshot.request; consumed after MainMenu is active for 10 seconds. Full snapshots can pause and produce large files; unsupported captures report failure."
                 : "Snapshot requests disabled; request files are not consumed.");
             session.AppendLine("Slow-call detail: >=8 ms, GC crossing, exception, or focus callback; max 32 rows per second.");
+            session.AppendLine("Writer self-profiling: writer-status.txt reports worker lifetime wall time, Windows thread CPU time, record/flush elapsed time, calibrated worker managed allocation delta (empty if unavailable), written frame rows and approximately 1 s queue-depth samples. These are partial, overlapping measurements, not total profiler overhead. Sampled queue max is not an exact peak; worker CPU excludes final status writing.");
             session.AppendLine("Summary percentiles: nearest rank over the first min(frames, 4096) samples per window; mean and worst cover all observed frames. Sorting and CSV formatting run on the writer thread.");
             session.AppendLine("Recorder values can lag Update wall-clock samples; inspect neighboring frames.");
             session.AppendLine("Callback time and allocation totals are inclusive; nested rows must not be summed.");
