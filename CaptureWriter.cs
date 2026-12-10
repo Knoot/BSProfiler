@@ -11,7 +11,12 @@ namespace BSProfiler
 {
     internal sealed class CaptureWriter : IDisposable
     {
-        private readonly BlockingCollection<Entry> _queue = new BlockingCollection<Entry>(4096);
+        private const int QueueCapacity = 4096;
+        // Queue + one worker-owned frame + one main-thread-owned frame.
+        private const int FramePoolCapacity = QueueCapacity + 2;
+        private readonly BlockingCollection<Entry> _queue = new BlockingCollection<Entry>(QueueCapacity);
+        private readonly ConcurrentQueue<FrameRecord> _framePool = new ConcurrentQueue<FrameRecord>();
+        private long _framePoolExhausted;
         private readonly Thread _thread;
         private readonly List<StreamWriter> _streams = new List<StreamWriter>(13);
         private readonly object _admission = new object();
@@ -27,11 +32,13 @@ namespace BSProfiler
         // records are accounted for separately in writer-status.txt.
         public int DroppedRecords => Volatile.Read(ref _dropped);
 
-        public CaptureWriter(string directory, string frameHeader)
+        public CaptureWriter(string directory, string frameHeader, int markerCount)
         {
             DirectoryPath = directory;
             try
             {
+                for (int i = 0; i < FramePoolCapacity; i++)
+                    _framePool.Enqueue(new FrameRecord(markerCount));
                 Directory.CreateDirectory(directory);
                 Open("frames.csv", frameHeader);
                 Open("incidents.csv", "start_ms,end_ms,scene,slow_frames,peak_frame,peak_frame_ms,peak_cpu_main_ms,peak_gpu_span_ms,peak_gc_alloc_bytes,threshold_ms");
@@ -66,7 +73,23 @@ namespace BSProfiler
             writer.WriteLine(header);
         }
 
-        public void Frame(string line) => Enqueue(0, line);
+        // The main thread owns a rented frame until Frame returns true.
+        // On rejection or a producer exception it must return the frame itself.
+        public FrameRecord? RentFrame()
+        {
+            if (_framePool.TryDequeue(out FrameRecord frame)) return frame;
+            Interlocked.Increment(ref _framePoolExhausted);
+            Interlocked.Increment(ref _dropped);
+            return null;
+        }
+
+        public void ReturnFrame(FrameRecord frame)
+        {
+            frame.Scene = "";
+            _framePool.Enqueue(frame);
+        }
+
+        public bool Frame(FrameRecord frame) => Enqueue(new Entry(frame));
         public void Incident(string line) => Enqueue(1, line);
         public void Summary(string line) => Enqueue(2, line);
         public void Event(string line) => Enqueue(3, line);
@@ -80,21 +103,26 @@ namespace BSProfiler
         public void Snapshot(string line) => Enqueue(11, line);
         public void FrameEvidence(string line) => Enqueue(12, line);
 
-        private void Enqueue(byte kind, string line)
+        private void Enqueue(byte kind, string line) => Enqueue(new Entry(kind, line));
+
+        private bool Enqueue(Entry entry)
         {
             // Never wait for another producer or for disk I/O. Admission is serialized
             // only across TryAdd, accounting and closure; contention is a rejection.
             if (!Monitor.TryEnter(_admission))
             {
                 Interlocked.Increment(ref _dropped);
-                return;
+                return false;
             }
             try
             {
-                if (_closed || Failure != null || !_queue.TryAdd(new Entry(kind, line)))
+                if (_closed || Failure != null || !_queue.TryAdd(entry))
+                {
                     Interlocked.Increment(ref _dropped);
-                else
-                    Interlocked.Increment(ref _accepted);
+                    return false;
+                }
+                Interlocked.Increment(ref _accepted);
+                return true;
             }
             finally { Monitor.Exit(_admission); }
         }
@@ -116,14 +144,27 @@ namespace BSProfiler
             try
             {
                 long lastFlush = Stopwatch.GetTimestamp();
+                var frameLine = new StringBuilder(768);
                 while (true)
                 {
                     // Wake on idle too: a quiet capture must not leave buffered data
                     // indefinitely. No producer calls Flush or touches a stream.
                     if (_queue.TryTake(out Entry entry, 1000))
                     {
-                        _streams[entry.Kind].WriteLine(entry.Line);
-                        Interlocked.Increment(ref _written);
+                        try
+                        {
+                            if (entry.Frame != null)
+                            {
+                                entry.Frame.Serialize(frameLine);
+                                _streams[0].WriteLine(frameLine.ToString());
+                            }
+                            else _streams[entry.Kind].WriteLine(entry.Line);
+                            Interlocked.Increment(ref _written);
+                        }
+                        finally
+                        {
+                            if (entry.Frame != null) ReturnFrame(entry.Frame);
+                        }
                     }
                     else if (_queue.IsCompleted) break;
 
@@ -145,7 +186,11 @@ namespace BSProfiler
                 CloseAdmission();
                 // After admission closes, no successful producer can add records.
                 // Count queued entries that will never reach a stream, and release them.
-                while (_queue.TryTake(out _)) Interlocked.Increment(ref _abandoned);
+                while (_queue.TryTake(out Entry abandoned))
+                {
+                    if (abandoned.Frame != null) ReturnFrame(abandoned.Frame);
+                    Interlocked.Increment(ref _abandoned);
+                }
                 CloseStreams();
                 _queue.Dispose();
                 try
@@ -186,6 +231,8 @@ namespace BSProfiler
                 "flush_confirmed=" + flushed.ToString(CultureInfo.InvariantCulture),
                 "abandoned_queued=" + Interlocked.Read(ref _abandoned).ToString(CultureInfo.InvariantCulture),
                 "accepted_unconfirmed=" + Math.Max(0, accepted - flushed).ToString(CultureInfo.InvariantCulture),
+                "frame_pool_capacity=" + FramePoolCapacity.ToString(CultureInfo.InvariantCulture),
+                "frame_pool_exhausted=" + Interlocked.Read(ref _framePoolExhausted).ToString(CultureInfo.InvariantCulture),
                 "failure=" + (Failure?.ToString() ?? "none")
             }) + Environment.NewLine;
         }
@@ -217,8 +264,10 @@ namespace BSProfiler
         private readonly struct Entry
         {
             public readonly byte Kind;
-            public readonly string Line;
-            public Entry(byte kind, string line) { Kind = kind; Line = line; }
+            public readonly string? Line;
+            public readonly FrameRecord? Frame;
+            public Entry(byte kind, string line) { Kind = kind; Line = line; Frame = null; }
+            public Entry(FrameRecord frame) { Kind = 0; Line = null; Frame = frame; }
         }
     }
 }

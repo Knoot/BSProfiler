@@ -31,7 +31,6 @@ namespace BSProfiler
 
         private readonly List<Metric> _metrics = new List<Metric>();
         private readonly List<XRDisplaySubsystem> _displays = new List<XRDisplaySubsystem>();
-        private readonly StringBuilder _frameLine = new StringBuilder(768);
         private readonly double[] _window = new double[4096];
         private ProfilerRecorder _cpuRecorder;
         private ProfilerRecorder _gpuRecorder;
@@ -104,7 +103,7 @@ namespace BSProfiler
                     _cpuRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Internal, "CPU Main Thread Frame Time");
                     _gpuRecorder = new ProfilerRecorder("GPU Frame Time", options: ProfilerRecorderOptions.Default | ProfilerRecorderOptions.StartImmediately);
                 });
-                StartupPhase("capture-writer", () => _writer = new CaptureWriter(directory, FrameHeader()));
+                StartupPhase("capture-writer", () => _writer = new CaptureWriter(directory, FrameHeader(), _metrics.Count));
                 StartupPhase("memory-tracker", () => _memoryTracker = new MemoryTracker(_writer!, _startTicks, _startUtc, _fullCallbacks, memoryDiagnostics));
                 if (_fullCallbacks)
                     StartupPhase("callback-setup", () => _callbackProfiler = new CallbackProfiler(directory, root, _writer!, _startTicks, _memoryTracker!.Retention!));
@@ -325,38 +324,53 @@ namespace BSProfiler
             _frameGcCounts[0] = gc0; _frameGcCounts[1] = gc1; _frameGcCounts[2] = gc2;
             double gcBytes = allocationDelta < 0 ? double.NaN : allocationDelta;
             double gcMarkerMs = double.NaN;
-            _frameLine.Clear();
             double budgetMs = 1000.0 / _refreshHz;
-            _frameLine.Append(CaptureWriter.Number(elapsedMs)).Append(',').Append(Time.frameCount).Append(',')
-                .Append(CaptureWriter.Csv(_scene)).Append(',').Append(Application.isFocused ? '1' : '0').Append(',')
-                .Append(CaptureWriter.Number(frameMs)).Append(',')
-                .Append(CaptureWriter.Number(1000.0 / frameMs)).Append(',')
-                .Append(CaptureWriter.Number(_refreshHz)).Append(',')
-                .Append(CaptureWriter.Number(budgetMs)).Append(',')
-                .Append(CaptureWriter.Number(cpuMs)).Append(',')
-                .Append(CaptureWriter.Number(gpuMs)).Append(',')
-                .Append(CaptureWriter.Number(xrAppGpuMs)).Append(',')
-                .Append(CaptureWriter.Number(xrCompositorGpuMs)).Append(',')
-                .Append(xrDroppedFrames < 0 ? "" : xrDroppedFrames.ToString()).Append(',')
-                .Append(xrPresentCount < 0 ? "" : xrPresentCount.ToString()).Append(',')
-                .Append(CaptureWriter.Number(xrMotionToPhotonMs)).Append(',')
-                .Append(_monoUsedBytes).Append(',').Append(_totalAllocatedBytes).Append(',')
-                .Append(_workingSetBytes < 0 ? "" : _workingSetBytes.ToString()).Append(',')
-                .Append(gc0).Append(',').Append(gc1).Append(',').Append(gc2).Append(',')
-                .Append(allocationDelta < 0 ? "" : allocationDelta.ToString()).Append(',')
-                .Append(CaptureWriter.Number(_previousProfilerMs)).Append(',')
-                .Append(_previousProfilerBytes < 0 ? "" : _previousProfilerBytes.ToString()).Append(',')
-                .Append(CaptureWriter.Number(updateToLateMs)).Append(',').Append(CaptureWriter.Number(lateToUpdateMs)).Append(',')
-                .Append(_callbackProfiler?.DetailsDropped ?? 0);
-            foreach (Metric metric in _metrics)
+            FrameRecord? record = _writer.RentFrame();
+            try
             {
-                long value = metric.Read();
-                _frameLine.Append(',');
-                if (value >= 0) _frameLine.Append(value);
-                if (metric.Name == "GC Allocated In Frame" && value >= 0) gcBytes = value;
-                if (metric.Name == "GC.Collect" && value >= 0) gcMarkerMs = value / 1000000.0;
+                if (record != null)
+                {
+                    record.ElapsedMs = elapsedMs;
+                    record.Frame = Time.frameCount;
+                    record.Scene = _scene;
+                    record.Focused = Application.isFocused;
+                    record.FrameMs = frameMs;
+                    record.RefreshHz = _refreshHz;
+                    record.BudgetMs = budgetMs;
+                    record.CpuMs = cpuMs;
+                    record.GpuMs = gpuMs;
+                    record.XrAppGpuMs = xrAppGpuMs;
+                    record.XrCompositorGpuMs = xrCompositorGpuMs;
+                    record.XrDroppedFrames = xrDroppedFrames;
+                    record.XrPresentCount = xrPresentCount;
+                    record.XrMotionToPhotonMs = xrMotionToPhotonMs;
+                    record.MonoUsedBytes = _monoUsedBytes;
+                    record.TotalAllocatedBytes = _totalAllocatedBytes;
+                    record.WorkingSetBytes = _workingSetBytes;
+                    record.Gc0 = gc0; record.Gc1 = gc1; record.Gc2 = gc2;
+                    record.AllocationDelta = allocationDelta;
+                    record.PreviousProfilerMs = _previousProfilerMs;
+                    record.PreviousProfilerBytes = _previousProfilerBytes;
+                    record.UpdateToLateMs = updateToLateMs;
+                    record.LateToUpdateMs = lateToUpdateMs;
+                    record.DetailsDropped = _callbackProfiler?.DetailsDropped ?? 0;
+                }
+                // Read markers even when a frame cannot be queued: local statistics
+                // and callback evidence must not depend on writer admission.
+                for (int i = 0; i < _metrics.Count; i++)
+                {
+                    Metric metric = _metrics[i];
+                    long value = metric.Read();
+                    if (record != null) record.Markers[i] = value;
+                    if (metric.Name == "GC Allocated In Frame" && value >= 0) gcBytes = value;
+                    if (metric.Name == "GC.Collect" && value >= 0) gcMarkerMs = value / 1000000.0;
+                }
+                if (record != null && _writer.Frame(record)) record = null;
             }
-            _writer.Frame(_frameLine.ToString());
+            finally
+            {
+                if (record != null) _writer.ReturnFrame(record);
+            }
 
             if (!double.IsNaN(frameMs))
             {

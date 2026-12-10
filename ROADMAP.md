@@ -37,7 +37,7 @@ Stage indicates primary implementation package, not priority. All P0 requirement
 | P0.02 | B | Self-profiling | Planned | Extend Update/hook/startup evidence with coverage, allocation, worker, queue and drop metrics; mark partial measurements. |
 | P0.03 | B | Data validity | Planned | Preserve unavailable cells and calibration; explicit metric provenance, units, phase, freshness, coverage and elapsed-vs-CPU semantics. |
 | P0.04 | B | Long-session stability | In Progress | Bound queues/caches, handle overflow and I/O faults, safe shutdown; verify 2–4 hour stability. |
-| P1.01 | B | Background CSV serialization | Planned | Replace producer-side row strings with bounded owned data; audit every output path, not just frames. |
+| P1.01 | B | Background CSV serialization | In Progress | 0005 moves frame serialization to writer with bounded owned buffers; other row types and runtime validation remain open. |
 | P1.02 | B | Disabled / Passive / Memory / Targeted / Full | In Progress | 0003 Passive smoke passed in VR and PCMod on 1.40.8; other modes and versions pending; Targeted and independent diagnostic switches remain open. |
 | P1.03 | C | Targeted instrumentation | Planned | Preserve IL/reflection discovery; filters, allow/deny lists, library targets, patch safety and omission reporting. |
 | P1.04 | C | Continuous mod load statistics | Planned | Add periodic timing/call counts independent of allocation and slow frames; per-thread accounting and bounded aggregation. |
@@ -96,6 +96,7 @@ AUD-01 through AUD-11 are static findings; AUD-12 and AUD-13 are baseline data a
 | A.01 | ROADMAP.md, SPECIFICATION.md, docs/BASELINE_AUDIT.md, docs/VALIDATION.md | Not run (documentation-only) | Not run; no new measurements |
 | A.02/A.04 (0002) | BSProfiler.csproj, ROADMAP.md, docs/VALIDATION.md | 1.40.8 revised build and generated manifest passed | Original 1.40.8 smoke passed; partial Update mean 0.0419 ms, P99 0.073 ms; no matched control |
 | B.01 (0003) | Plugin.cs, CaptureSettings.cs, ProfilerBehaviour.cs, MemoryTracker.cs, MemoryDiagnostics.cs, AllocationDiagnostics.cs, CallbackProfiler.cs, README.md, ROADMAP.md, docs/VALIDATION.md | 1.40.8 passed | Passive VR and PCMod smoke passed; other modes/versions pending. |
-| B.02 (0004) | CaptureWriter.cs, ROADMAP.md, docs/VALIDATION.md | Pending | Bounded admission, shutdown, flush and loss accounting; fault and contention tests pending. |
+| B.02 (0004) | CaptureWriter.cs, ROADMAP.md, docs/VALIDATION.md | 1.40.8 passed | PCMod smoke passed; 79,866 accepted and flush-confirmed, zero rejected; fault and contention tests pending. |
+| B.03 (0005) | FrameRecord.cs, CaptureWriter.cs, ProfilerBehaviour.cs, ROADMAP.md, docs/VALIDATION.md | Pending | Typed frame serialization on writer; pool ownership, schema equivalence and runtime overhead validation pending. |
 
 For each subsequent package record requirement IDs, changed files, base/commit, decisions, build and runtime results, overhead measurements, open assumptions, limits and remaining tasks. Record test environment and evidence location in [validation protocol](docs/VALIDATION.md). Do not label a task Validated without evidence.

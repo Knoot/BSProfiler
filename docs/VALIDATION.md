@@ -178,6 +178,18 @@ CSV headers and the 4096-entry queue capacity remain unchanged. Producers never 
 - In an isolated harness with a stub logger and temporary directory, exercise concurrent producers, sustained overflow, Dispose racing with producers, repeated Dispose and calls after closure. Check no exception escapes to producers, no deadlock, and accepted/confirmed accounting; late rejections are not necessarily in the status snapshot.
 - Fault tests (isolated harness, not a live game): pre-create a directory where a later CSV file is expected to trigger partial startup failure; check earlier handles are released. Inject a stream write/flush/close failure using a test-only harness or filesystem fault; verify failure reporting, closure of every stream, abandonment and conservative flush accounting. A blocked filesystem can exceed the two-second join; verify the caller logs timeout rather than claiming success. No fault tests are claimed executed yet.
 
+### 0004 PCMod evidence (1.40.8)
+
+Session `20261210-025533-34736`: Passive, 79,208 frames, 504.460 s to stop. All 14 CSVs parse with consistent column counts. The 13 writer-owned files contain 79,866 data rows, exactly matching accepted, write_completed and flush_confirmed; rejected, abandoned_queued and accepted_unconfirmed are zero; failure=none. GameCore: 66,266 frames, previous Update mean 0.024015 ms, P95 0.032 ms, P99 0.044 ms; frame P95/P99 6.238/6.324 ms, seven intervals >=50 ms. The preceding PCMod 0003 control has mean 0.023853 ms and the same Update P95/P99. No material regression demonstrated by this single pair. Fault, overflow and shutdown races remain untested.
+
+## B.03 (0005) — worker-side frame serialization
+
+Frame headers, marker order, missing-value conventions and schema 7 are unchanged. The writer preallocates 4098 frame records (4096 queue slots plus producer and worker); each owns an array sized to startup marker count. Main-thread reads of Unity values and marker-derived statistics remain unchanged. Accepted records are exclusively worker-owned until serialized or abandoned; rejected records return to pool on the producer. No Unity API is accessed by the worker. Integer formatting is invariant. Other row kinds still use producer-side strings; P1.01 remains open.
+
+- Repeat the PCMod/F8 control. Confirm all 14 CSVs parse, frame header exactly matches 0004, missing XR/allocation fields remain blank, marker columns align, timestamps and frame indices remain monotonic, and writer counts match data rows. Expect frame_pool_exhausted=0 and rejected=0 on the normal run.
+- In an isolated test, cover quoted/comma/newline scenes, NaN/infinity, negative sentinel vs zero, extreme integer values, and alternating marker values across reused buffers. Compare against schema-7 formatting. Force producer rejection, queue saturation, write failure, drain and repeated reuse; verify buffers are never reused before consumption, and that statistics still run when frame admission fails.
+- Compare GameCore Update mean/P95/P99 and GC against PCMod 0003/0004 controls. A startup pool allocation and worker-side formatting cost are tradeoffs; neither total overhead nor absence of per-frame allocations is established until measured.
+
 ## Later-stage regression tests
 
 - Writer: bounded queue saturation, concurrent producers, ownership of sample buffers, CSV escaping/culture/missing cells, injected I/O failure, partial initialization, shutdown races and accepted/rejected/abandoned record accounting.
