@@ -199,6 +199,7 @@ namespace BSProfiler
             session.AppendLine("Memory/parser instrumentation enabled: " + (_memoryDiagnostics != null));
             session.AppendLine("Callback receiver retention enabled: " + (_memoryTracker?.Retention != null));
             session.AppendLine("Snapshot requests enabled: " + (_memoryTracker?.SnapshotRequestsEnabled ?? false));
+            session.AppendLine("Unity development build: " + UnityEngine.Debug.isDebugBuild);
             session.AppendLine("Full callback tracing enabled: " + (Plugin.Mode == CaptureMode.Full));
             session.AppendLine("Callback tracing enabled: " + _callbackTracing);
             if (Plugin.Mode == CaptureMode.Targeted)
@@ -255,7 +256,7 @@ namespace BSProfiler
             }
             session.AppendLine("Static roots and arbitrary object graphs require heap snapshots; no forced GC or global collection-policy changes.");
             session.AppendLine(_memoryTracker?.SnapshotRequestsEnabled == true
-                ? "Snapshot request: write a label to UserData/BSProfiler/memory-snapshot.request; consumed after MainMenu is active for 10 seconds. Full snapshots can pause and produce large files; unsupported captures report failure."
+                ? "Snapshot request: write a label to UserData/BSProfiler/memory-snapshot.request; consumed after MainMenu is active for 10 seconds. Development Build required by snapshot policy; release requests report unsupported. Full snapshots can pause and produce large files."
                 : "Snapshot requests disabled; request files are not consumed.");
             session.AppendLine("Slow-call detail: >=8 ms, GC crossing, exception, or focus callback; max 32 rows per second.");
             session.AppendLine("Writer self-profiling: writer-status.txt reports worker lifetime wall time, Windows thread CPU time, record/flush elapsed time, calibrated worker managed allocation delta (empty if unavailable), written frame rows and approximately 1 s queue-depth samples. These are partial, overlapping measurements, not total profiler overhead. Sampled queue max is not an exact peak; worker CPU excludes final status writing.");

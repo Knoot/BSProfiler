@@ -141,6 +141,14 @@ namespace BSProfiler
             for (int i = 0; i < safeLabel.Length; i++)
                 if (!char.IsLetterOrDigit(safeLabel[i]) && safeLabel[i] != '-' && safeLabel[i] != '_') safeLabel[i] = '_';
             string path = Path.Combine(_writer.DirectoryPath, "memory-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff") + "-" + new string(safeLabel) + ".snap");
+            // Release players may expose the managed API without a native snapshot backend.
+            // Conservatively require a Development Build; this is not a native capability probe.
+            if (!UnityEngine.Debug.isDebugBuild)
+            {
+                _writer.Snapshot(new SnapshotRecord(elapsedMs, frame, scene, path, "unsupported",
+                    detail: "Snapshot policy requires a Unity Development Build; native capture was not started"));
+                return;
+            }
             long started = Stopwatch.GetTimestamp();
             _snapshotPath = path; _snapshotScene = scene; _snapshotFrame = frame;
             _snapshotDeadline = elapsedMs + 60000; _snapshotTimeoutReported = false;
