@@ -6,11 +6,11 @@ Baseline commit: `6e226808cdae136794e704ae22e5283dd0f54b59` (schema 7, version 0
 
 | Beat Saber | Priority | Baseline build | Baseline launch / capture | Revised build / capture |
 |---|---|---|---|---|
-| 1.40.8 | Primary | Not run | Not run | Not run |
-| 1.44.1 | Required | Not run | Not run | Not run |
+| 1.40.8 | Primary | Pass (user build log) | Smoke capture passed | Not run |
+| 1.44.1 | Required | Pass (user build log) | Not run | Not run |
 | 1.45.2 | Preserve existing compatibility | Not run | Not run | Not run |
 
-No new measurements yet. A successful build is not runtime compatibility evidence. Do not change manifest metadata or game DLLs to hide baseline failures.
+Baseline measurements below are from unchanged original code. A successful build is not runtime compatibility evidence. Do not change manifest metadata or game DLLs to hide baseline failures.
 
 ## A.02 — compile the unchanged upstream baseline
 
@@ -98,15 +98,40 @@ For each accepted version:
 
 | API / dependency | 1.40.8 | 1.44.1 | 1.45.2 | Evidence |
 |---|---|---|---|---|
-| BSIPA / manifest loading | Not tested | Not tested | Not tested | Loader log and versions |
-| Harmony | Not tested | Not tested | Not tested | Installed/failed hooks, logs |
-| ProfilerRecorder and marker units | Not tested | Not tested | Not tested | session, marker catalog, frame cells |
-| Unity Profiler memory counters | Not tested | Not tested | Not tested | memory trend |
-| XRDisplaySubsystem / refresh / timing | Not tested | Not tested | Not tested | runtime config and frame values |
-| Allocation counter calibration | Not tested | Not tested | Not tested | session capability status |
+| BSIPA / manifest loading | Smoke pass: BSIPA 4.3.6, original manifest 1.45.2 | Not tested | Not tested | Loader log and versions |
+| Harmony | 7 memory/parser hooks installed, 0 failed; Full not tested | Not tested | Not tested | Installed/failed hooks, logs |
+| ProfilerRecorder and marker units | CPU/GPU recorders valid; 15 tracked markers | Not tested | Not tested | session, marker catalog, frame cells |
+| Unity Profiler memory counters | Values recorded; accuracy not independently validated | Not tested | Not tested | memory trend |
+| XRDisplaySubsystem / refresh / timing | 120 Hz dominant; source unrecorded; timing/counters suspect | Not tested | Not tested | runtime config and frame values |
+| Allocation counter calibration | Unavailable: startup probe failed; cells blank | Not tested | Not tested | session capability status |
 | Memory snapshot API | Not tested | Not tested | Not tested | Explicit menu request result |
-| Optional CustomJSONData hooks | Not tested | Not tested | Not tested | DLL inventory and memory hook catalog |
+| Optional CustomJSONData hooks | v2/v3 installed; 22 v3 parser spans observed | Not tested | Not tested | DLL inventory and memory hook catalog |
 | Mono runtime/version | Not tested | Not tested | Not tested | Game/runtime evidence where available |
+
+## A.02 — baseline evidence recorded before patch 0002
+
+- SDK 10.0.103, net48/C# 9; unchanged code built successfully against 1.40.8 and 1.44.1 after correcting the local instance path. 1.45.2 not tested. Initial missing references were environmental, not API incompatibilities.
+- Local evidence ID: 1.40.8 baseline capture, 2026-12-10; game 1.40.8_7379, Unity 2022.3.33f1, BSIPA 4.3.6, plugin 0.1.0, schema 7. Build/stage reported DLL SHA256 `904C256813CFC4B8FA40D0BBA5676BEF02A5007B698996FDAD5CB87F06A76637`; the archive does not independently verify the loaded DLL hash. Raw archive and mod inventory are kept local.
+- Default capture (Full disabled): 573.476 s until stop event, three GameCore visits, 64,898 frame rows (64,897 finite intervals, contiguous frame IDs), 58 summary rows totaling 64,897 intervals. All 16 CSV files parsed with consistent column counts. Recorded queue drops zero; not proof of zero loss on every path. Last frame timestamp 571.647 s; stop occurs later. No BSProfiler exception evident in captured events; game/mod warnings/errors occurred. Loader log, restart-specific evidence, and independent VR runtime checks not supplied.
+- CPU/GPU recorders valid; 15 tracked markers. Windows memory sample status available. 7 memory hooks installed (5 GC.Collect overloads, 2 CustomJSONData methods), zero failed, 30 operation rows (8 explicit GC, 22 v3 JSON parser). No callback hooks, callback timing or retention coverage; no snapshot request. Per-thread allocation calibration failed and per-thread allocation columns are blank.
+- XR refresh reported 120 Hz on 64,867 rows, 164.999 Hz on 31 rows; actual headset frequency/source not independently confirmed. App GPU time, dropped frame count and motion-to-photon zero-only when present; compositor GPU time almost constant at 447.264 ms; present count absent. Do not interpret as valid VR timing or proof of zero VR drops. Investigate in B/D.
+- Frame intervals (ms, recalculated raw quantiles): all Median 8.335, P95 8.950, P99 9.392; GameCore (48,190 rows) Median 8.333, P95 8.929, P99 9.201. GameCore visit P99s: 9.204, 9.188, 9.196. 81 all-scene intervals >=50 ms, 9 in GameCore (including transitions). Different maps/contexts and short duration prevent a degradation conclusion.
+- Partial previous Update elapsed cost: mean 0.0419 ms, median 0.037 ms, P95 0.051 ms, P99 0.073 ms, maximum 176.043 ms (menu, observed GC near 27.142 s). Does not include full hook/worker cost or establish causal GC attribution. No matched unprofiled comparison; overhead acceptance remains unverified.
+- Settled-menu Mono used: 704,421,888 / 813,555,712 / 943,820,800 bytes. Private committed: 5,759,803,392 / 6,817,402,880 / 6,911,361,024 bytes. Growth warrants longer controlled experiments; not proof of a leak or ownership.
+- Smoke test supports 1.40.8 launch, scene transitions, capture and shutdown despite original manifest mismatch. Full, snapshots, other game versions and long-session stability not validated.
+
+## A.04 — build-time manifest selection (patch 0002)
+
+`manifest.json` remains the source template. The build derives `BeatSaberVersion` from an exact numeric final directory component of `BeatSaberDir`, or accepts an explicit `-p:BeatSaberVersion=X.Y.Z`. It generates a manifest under `obj` and embeds it with the original logical resource name `BSProfiler.manifest.json`. No source metadata changes or automatic deployment. Directory names are not proof of the executable version. Other numeric versions are not certified by this change.
+
+For a custom-named directory (for example `1.40.8 (old)`), explicitly pass the actual version. Rebuild when changing game references. Example:
+
+```powershell
+$instances = 'X:\BSManager\BSInstances' # Adjust for your machine
+dotnet build BSProfiler.csproj -c Release -t:Rebuild "-p:BeatSaberDir=$instances\1.40.8" -p:BeatSaberVersion=1.40.8
+```
+
+Validation pending on Windows: build each available target separately; confirm the reported gameVersion, inspect generated JSON under `obj/Release/net48`, and independently inspect `BSProfiler.manifest.json` in the actual compiled DLL. Confirm source manifest is unchanged; test a custom directory with and without explicit version, switching versions without stale resources, and actual BSIPA launch. No runtime C# code or schema changes; 1.44.1/1.45.2 runtime and revised 1.40.8 launch remain pending. A local deployment script checking the *source* manifest will still warn until updated; it is not part of the repository.
 
 ## A.03 — baseline performance
 

@@ -14,16 +14,16 @@ See [baseline audit](docs/BASELINE_AUDIT.md) and [validation protocol](docs/VALI
 - **Not applicable**: justified and documented exclusion.
 - **Deferred**: deliberately postponed; P3 implementation requires separate approval.
 
-This first change is documentation only. No runtime behavior, plugin version, manifest or capture schema changes. No build or in-game test has been run as part of this change.
+A.01 was documentation only. A.02 records baseline builds and the first 1.40.8 runtime capture. A.04 starts build-time manifest selection; plugin version and capture schema remain unchanged.
 
 ## Stage A — baseline and compatibility
 
 | Package | Scope | Status | Acceptance / next action |
 |---|---|---|---|
-| A.01 | Freeze baseline; source audit; license check; roadmap; test protocol | Implemented / Pending validation | Confirm patch on intended branch; review findings and license authorization. |
-| A.02 | P1.07: original baseline builds and runtime capability checks | In Progress | Obtain local game references; compile unchanged baseline separately against 1.40.8, 1.44.1, 1.45.2; record failures and smoke-test results. |
-| A.03 | Baseline performance captures | Planned | Preserve no-profiler and original schema-7 captures with comparable settings; record actual overhead/limitations. |
-| A.04 | P1.07: minimal compatibility adaptations and capability report | Planned | Use results of A.02; verify all three game versions, including manifest/loader behavior and optional APIs. |
+| A.01 | Freeze baseline; source audit; license check; roadmap; test protocol | Validated | A.01 published at 157d0c83f179b0ccc22beaea9b35506245448021; license distribution gate remains open. |
+| A.02 | P1.07: original baseline builds and runtime capability checks | In Progress | Baseline builds pass on 1.40.8 and 1.44.1; 1.40.8 smoke capture reviewed. 1.44.1 runtime and 1.45.2 build/runtime outstanding. |
+| A.03 | Baseline performance captures | In Progress | Short original schema-7 capture reviewed; matched no-profiler and long-session measurements outstanding. |
+| A.04 | P1.07: minimal compatibility adaptations and capability report | Implemented / Pending validation | Build-time manifest selection added; compile and inspect embedded resource, verify loader behavior and remaining runtime capabilities. |
 
 License gate: no LICENSE file and no license metadata were found at review. Authorization for redistribution of derived builds is not established. Resolve before distributing them; do not infer permission from public visibility.
 
@@ -43,7 +43,7 @@ Stage indicates primary implementation package, not priority. All P0 requirement
 | P1.04 | C | Continuous mod load statistics | Planned | Add periodic timing/call counts independent of allocation and slow frames; per-thread accounting and bounded aggregation. |
 | P1.05 | D | Configurable lag classification | Planned | Budget-relative classes, absolute freeze and sustained degradation; incident coalescing and diagnostic rate limits. |
 | P1.06 | D | VR frame budget | Planned | Override/XR/confirmed-runtime/unknown sources; change events; distinguish application and compositor metrics. |
-| P1.07 | A | Three Beat Saber versions | In Progress | Baseline targets 1.45.2; all three compile/runtime checks outstanding; 1.40.8 first. |
+| P1.07 | A | Three Beat Saber versions | In Progress | Baseline builds: 1.40.8 and 1.44.1 pass; 1.40.8 smoke passes. Revised manifest build, 1.44.1 runtime and 1.45.2 build/runtime pending. |
 | P1.08 | C | Cross-mod attribution | Planned | Extend observed nesting into bounded caller/callee and root aggregates; label gaps, threads and async unknowns. |
 | P1.09 | C | Instrumentation coverage | Planned | Expand candidate catalog to assembly inventories, hash/version, exclusion reasons, observed counts, late loads and losses. |
 | P2.01 | C | Independent diagnostic switches | Planned | Skip disabled work, including per-call allocation/GC/stack/retention/edge collection. |
@@ -71,7 +71,7 @@ The following packages are provisional boundaries, not completed changes. Split 
 
 ## Additional baseline findings
 
-These are static findings, not demonstrated runtime failures. See audit for evidence and details.
+AUD-01 through AUD-11 are static findings; AUD-12 and AUD-13 are baseline data anomalies. See audit and validation evidence.
 
 | ID | Priority | Stage | Finding | Status |
 |---|---|---|---|---|
@@ -86,11 +86,14 @@ These are static findings, not demonstrated runtime failures. See audit for evid
 | AUD-09 | P1 | B/D | Some defaults and fallback values can imply measurement where data is unknown | Planned |
 | AUD-10 | P1 | A | README build property DisableCopyToPlugins is not implemented in the inspected project file | Planned |
 | AUD-11 | P0 | B | Threaded log and hook producers may race with shutdown; audit publication and lifecycle | Planned |
+| AUD-12 | P0 | B/D | 1.40.8 XR compositor timing almost constant at 447.264 ms; app timing, drops and latency zero-only; validate provenance and availability | Planned |
+| AUD-13 | P1 | B | Baseline self Update reaches 176.043 ms in menu with observed GC; investigate observer cost without attributing GC causation | Planned |
 
 ## Change and validation record
 
 | Package | Files | Build | Runtime / measured overhead |
 |---|---|---|---|
 | A.01 | ROADMAP.md, SPECIFICATION.md, docs/BASELINE_AUDIT.md, docs/VALIDATION.md | Not run (documentation-only) | Not run; no new measurements |
+| A.02/A.04 (0002) | BSProfiler.csproj, ROADMAP.md, docs/VALIDATION.md | Baseline 1.40.8 and 1.44.1 passed; revised build pending | Original 1.40.8 smoke passed; partial Update mean 0.0419 ms, P99 0.073 ms; no matched control |
 
 For each subsequent package record requirement IDs, changed files, base/commit, decisions, build and runtime results, overhead measurements, open assumptions, limits and remaining tasks. Record test environment and evidence location in [validation protocol](docs/VALIDATION.md). Do not label a task Validated without evidence.

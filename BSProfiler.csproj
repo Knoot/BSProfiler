@@ -8,7 +8,6 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="manifest.json" LogicalName="BSProfiler.manifest.json" />
     <Reference Include="IPA.Loader">
       <HintPath>$(BeatSaberDir)\Beat Saber_Data\Managed\IPA.Loader.dll</HintPath>
       <Private>false</Private>
@@ -34,4 +33,25 @@
       <Private>false</Private>
     </Reference>
   </ItemGroup>
+  <!-- Use a numeric instance directory name by default; custom names need an explicit version. -->
+  <Target Name="GenerateBSProfilerManifest" BeforeTargets="AssignTargetPaths">
+    <PropertyGroup>
+      <BeatSaberVersion Condition="'$(BeatSaberVersion)' == ''">$([System.Text.RegularExpressions.Regex]::Match('$(BeatSaberDir)', '(?&lt;![^\\/])[0-9]+\.[0-9]+\.[0-9]+(?=[\\/]*$)').Value)</BeatSaberVersion>
+      <_BSProfilerManifestPath>$(IntermediateOutputPath)BSProfiler.manifest.json</_BSProfilerManifestPath>
+    </PropertyGroup>
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(BeatSaberVersion)', '^[0-9]+\.[0-9]+\.[0-9]+$'))"
+           Text="Cannot determine Beat Saber gameVersion. Set -p:BeatSaberVersion=X.Y.Z for a custom instance directory." />
+    <PropertyGroup>
+      <_BSProfilerManifestTemplate>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/manifest.json'))</_BSProfilerManifestTemplate>
+      <_BSProfilerManifestJson>$([System.Text.RegularExpressions.Regex]::Replace('$(_BSProfilerManifestTemplate)', '&quot;gameVersion&quot;\s*:\s*&quot;[^&quot;]*&quot;', '&quot;gameVersion&quot;: &quot;$(BeatSaberVersion)&quot;'))</_BSProfilerManifestJson>
+    </PropertyGroup>
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(_BSProfilerManifestTemplate)', '&quot;gameVersion&quot;\s*:\s*&quot;[^&quot;]*&quot;'))"
+           Text="manifest.json is missing a string gameVersion field." />
+    <WriteLinesToFile File="$(_BSProfilerManifestPath)" Lines="$(_BSProfilerManifestJson)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <EmbeddedResource Include="$(_BSProfilerManifestPath)" LogicalName="BSProfiler.manifest.json" WithCulture="false" />
+      <FileWrites Include="$(_BSProfilerManifestPath)" />
+    </ItemGroup>
+    <Message Text="BSProfiler embedded manifest gameVersion: $(BeatSaberVersion)" Importance="high" />
+  </Target>
 </Project>
