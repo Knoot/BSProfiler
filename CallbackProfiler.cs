@@ -411,15 +411,13 @@ namespace BSProfiler
             {
                 string stack = new StackTrace(3, false).ToString();
                 if (stack.Length > 12000) stack = stack.Substring(0, 12000);
-                _writer.SlowCall(string.Join(",", CaptureWriter.Number((now - _startTicks) * 1000.0 / Stopwatch.Frequency),
-                    Time.frameCount.ToString(), CaptureWriter.Csv(sample.Descriptor.Assembly), CaptureWriter.Csv(sample.Descriptor.Callback),
-                    CaptureWriter.Number(ticks * 1000.0 / Stopwatch.Frequency), state.AllocatedBytes < 0 ? "" : bytes.ToString(),
-                    gc0.ToString(), gc1.ToString(), gc2.ToString(), CaptureWriter.Csv(exception?.GetType().FullName),
-                    CaptureWriter.Csv(stack), state.CallId.ToString(), parent.CallId == 0 ? "" : parent.CallId.ToString(),
-                    CaptureWriter.Csv(parent.Sample?.Descriptor.Callback), state.Index.ToString(),
-                    CaptureWriter.Number(selfTicks * 1000.0 / Stopwatch.Frequency),
-                    crossing ? "gc-overlap: allocation caller unknown" : "no observed GC; unhooked descendants included",
-                    CaptureWriter.Number((state.Ticks - _startTicks) * 1000.0 / Stopwatch.Frequency), CaptureWriter.Csv(sample.Descriptor.Signature)));
+                _writer.SlowCall(new SlowCallRecord((now - _startTicks) * 1000.0 / Stopwatch.Frequency,
+                    Time.frameCount, sample.Descriptor.Assembly, sample.Descriptor.Callback,
+                    ticks * 1000.0 / Stopwatch.Frequency, state.AllocatedBytes < 0 ? (long?)null : bytes,
+                    gc0, gc1, gc2, exception?.GetType().FullName, stack,
+                    state.CallId, parent.CallId == 0 ? (long?)null : parent.CallId,
+                    parent.Sample?.Descriptor.Callback, state.Index, selfTicks * 1000.0 / Stopwatch.Frequency,
+                    crossing, (state.Ticks - _startTicks) * 1000.0 / Stopwatch.Frequency, sample.Descriptor.Signature));
             }
             catch { DetailsDropped++; }
         }

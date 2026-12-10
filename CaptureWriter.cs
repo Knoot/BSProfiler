@@ -122,7 +122,7 @@ namespace BSProfiler
         public void Callback(CallbackSpikeRecord record) => Enqueue(new Entry(4, record));
         public void Allocation(CallbackAllocationRecord record) => Enqueue(new Entry(5, record));
         public void Memory(MemoryOperationRecord record) => Enqueue(new Entry(6, record));
-        public void SlowCall(string line) => Enqueue(7, line);
+        public void SlowCall(SlowCallRecord record) => Enqueue(new Entry(7, record));
         public void MemoryTrend(MemoryTrendRecord record) => Enqueue(new Entry(8, record));
         public void ModMemory(ModMemoryRecord record) => Enqueue(new Entry(9, record));
         public void ModField(ModFieldRecord record) => Enqueue(new Entry(10, record));
