@@ -168,7 +168,7 @@ namespace BSProfiler
             }
             catch (Exception ex) { Plugin.Log?.Warn("BSProfiler focus subscriber discovery failed: " + ex.Message); }
 
-            _active = this;
+            Volatile.Write(ref _active, this);
             var assemblyTypes = new Dictionary<Assembly, Type[]>();
             int discoveryFailures = 0;
             foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
@@ -363,12 +363,14 @@ namespace BSProfiler
         private static void Begin(MethodBase __originalMethod, out TimingState __state)
         {
             long entry = Stopwatch.GetTimestamp();
-            CallbackProfiler? profiler = _active;
+            CallbackProfiler? profiler = Volatile.Read(ref _active);
             __state = default;
-            if (profiler == null || profiler._installing || Thread.CurrentThread.ManagedThreadId != profiler._mainThreadId) return;
+            if (profiler == null || profiler._installing) return;
+            // Untimed and background finalizers must also belong to the initiating capture.
+            __state.Owner = profiler;
+            if (Thread.CurrentThread.ManagedThreadId != profiler._mainThreadId) return;
             if (profiler._depth >= profiler._calls.Length) { profiler.DepthDropped++; return; }
             if (!profiler._samples.TryGetValue(__originalMethod, out Sample sample)) return;
-            __state.Owner = profiler;
             __state.AllocatedBytes = AllocationDiagnostics.AllocatedBytes();
             __state.Gc0 = GC.CollectionCount(0);
             __state.Gc1 = GC.CollectionCount(1);
@@ -383,8 +385,9 @@ namespace BSProfiler
 
         private static void End(MethodBase __originalMethod, object? __instance, TimingState __state, Exception? __exception)
         {
-            CallbackProfiler? profiler = _active;
-            if (profiler == null || profiler._installing) return;
+            CallbackProfiler? profiler = __state.Owner;
+            if (profiler == null || profiler._installing ||
+                !ReferenceEquals(profiler, Volatile.Read(ref _active))) return;
             if (__state.Ticks == 0)
             {
                 // Untimed/background calls only need a lookup when retention is enabled.
@@ -394,7 +397,7 @@ namespace BSProfiler
             }
             long now = Stopwatch.GetTimestamp();
             // Reuse the prefix's sample; never consume a slot belonging to another capture or call.
-            if (!ReferenceEquals(__state.Owner, profiler) || (uint)__state.Index >= (uint)profiler._calls.Length) return;
+            if ((uint)__state.Index >= (uint)profiler._calls.Length) return;
             ActiveCall call = profiler._calls[__state.Index];
             if (call.CallId != __state.CallId || call.Sample == null) return;
             Sample sample = call.Sample;
@@ -548,7 +551,7 @@ namespace BSProfiler
         {
             if (_disposed) return;
             _disposed = true;
-            _active = null;
+            Interlocked.CompareExchange(ref _active, null, this);
             // Disabled callbacks become no-ops. Process teardown does not need thousands of
             // synchronous method rewrites; normal live capture disposal still removes hooks.
             try { if (!processQuitting) _harmony.UnpatchSelf(); }
