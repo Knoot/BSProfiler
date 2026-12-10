@@ -215,7 +215,19 @@ namespace BSProfiler
             }
         }
 
-        public void Dispose() { _disposed = true; }
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            // StopCapture disposes this tracker on the main thread before closing the writer.
+            // Field rows may already exist; only retention-scan-complete marks a complete scan.
+            if (!_scanning) return;
+            _scanning = false;
+            double elapsedMs = (Stopwatch.GetTimestamp() - _startTicks) * 1000.0 / Stopwatch.Frequency;
+            _writer.Event(elapsedMs, "retention-scan-aborted",
+                "sample=" + _sampleId + "; remaining_instances=" + (_instances.Count - _index) +
+                "; reason=capture-stopped; field rows are partial");
+        }
 
         private sealed class TypeBudget
         {
