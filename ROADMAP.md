@@ -78,7 +78,7 @@ AUD-01 through AUD-11 are static findings; AUD-12 and AUD-13 are baseline data a
 | AUD-01 | P0 | B | Writer cleanup can throw; partial construction can leak opened streams | Implemented / Pending validation |
 | AUD-02 | P0 | B | Failed writer does not account for already accepted but unwritten records | Implemented / Pending validation |
 | AUD-03 | P0 | C | Incremental patch installer has no explicit gameplay gate | Planned |
-| AUD-04 | P0 | B/E | Retention type metadata has no independent cap or eviction | Planned |
+| AUD-04 | P0 | B/E | Retention type metadata has no independent cap or eviction | Implemented in 0013 / Pending validation |
 | AUD-05 | P1 | B | Percentile window truncates samples without reporting coverage | Implemented / Pending validation |
 | AUD-06 | P1 | B | Default mode still constructs callback/retention objects and performs maintenance | Implemented / Pending validation |
 | AUD-07 | P0 | B/C | Memory/parser hook stack capture has no rate/budget limit | Planned |
@@ -104,6 +104,7 @@ AUD-01 through AUD-11 are static findings; AUD-12 and AUD-13 are baseline data a
 | B.07 (0009) | DiagnosticRecord.cs, CaptureWriter.cs, MemoryTracker.cs, ROADMAP.md, docs/VALIDATION.md | 1.40.8 PCMod passed | 516 memory-trend rows; negative deltas and missing values preserved; no writer losses. |
 | B.08 (0010) | DiagnosticRecord.cs, CaptureWriter.cs, MemoryDiagnostics.cs, MemoryTracker.cs, ROADMAP.md, docs/VALIDATION.md | 1.40.8 PCMod passed | Memory mode: 28 operation rows, no losses; snapshots not tested. |
 | B.09 (0011) | DiagnosticRecord.cs, CaptureWriter.cs, ModRetentionTracker.cs, CallbackProfiler.cs, ROADMAP.md, docs/VALIDATION.md | Smoke passed | Full initially crashed in Mono reflection; NalulunaCounters quarantine allowed completion; two rejected records and retention saturation remain open. |
-| C.01 (0012) | CallbackProfiler.cs, ROADMAP.md, docs/VALIDATION.md | Pending | Opt-in Full assembly allowlist before GetTypes; prioritise safe discovery before further broad instrumentation. |
+| C.01 (0012) | CallbackProfiler.cs, ROADMAP.md, docs/VALIDATION.md | 1.40.8 PCMod passed | 204 hooks in SongCore and Camera2 only; two writer rejections; retention still saturated by one type. |
+| B/E (0013) | ModRetentionTracker.cs, DiagnosticRecord.cs, ROADMAP.md, docs/VALIDATION.md | Pending | Limit retained metadata and observations per type; report rejection causes, without expanding global limits. |
 
 For each subsequent package record requirement IDs, changed files, base/commit, decisions, build and runtime results, overhead measurements, open assumptions, limits and remaining tasks. Record test environment and evidence location in [validation protocol](docs/VALIDATION.md). Do not label a task Validated without evidence.

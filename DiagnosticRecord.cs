@@ -138,14 +138,15 @@ namespace BSProfiler
     // Capture values, not references to receivers, fields, or mutable scan state.
     internal sealed class ModMemoryRecord : DiagnosticRecord
     {
-        private readonly int _sampleId, _frame, _alive, _afterGc, _destroyed, _fields, _omitted, _failures, _dropped;
+        private readonly int _sampleId, _frame, _alive, _afterGc, _destroyed, _fields, _omitted, _failures;
+        private readonly long _dropped;
         private readonly int? _aliveDelta;
         private readonly double _startMs, _endMs;
         private readonly string? _scene, _assembly, _type;
 
         public ModMemoryRecord(int sampleId, double startMs, double endMs, int frame, string scene,
             string assembly, string? type, int alive, int afterGc, int destroyed, int? aliveDelta,
-            int fields, int omitted, int failures, int dropped)
+            int fields, int omitted, int failures, long dropped)
         {
             _sampleId = sampleId; _startMs = startMs; _endMs = endMs; _frame = frame;
             _scene = scene; _assembly = assembly; _type = type; _alive = alive;
@@ -159,7 +160,7 @@ namespace BSProfiler
             CaptureWriter.Csv(_scene), CaptureWriter.Csv(_assembly), CaptureWriter.Csv(_type),
             Integer(_alive), Integer(_afterGc), Integer(_destroyed),
             _aliveDelta.HasValue ? Integer(_aliveDelta.Value) : "", Integer(_fields), Integer(_omitted),
-            Integer(_failures), Integer(_dropped));
+            Integer(_failures), _dropped.ToString(CultureInfo.InvariantCulture));
     }
 
     internal sealed class ModFieldRecord : DiagnosticRecord

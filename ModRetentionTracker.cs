@@ -14,6 +14,9 @@ namespace BSProfiler
     internal sealed class ModRetentionTracker : IDisposable
     {
         private const int InstanceLimit = 8192, FieldLimit = 32;
+        private const int PerTypeInstanceLimit = 256, TypeLimit = 512;
+        // Budgets include pending and scanned weak observations. They never hold receivers.
+        private readonly ConcurrentDictionary<Type, TypeBudget> _budgets = new ConcurrentDictionary<Type, TypeBudget>();
         private readonly ConditionalWeakTable<object, Instance> _known = new ConditionalWeakTable<object, Instance>();
         private readonly ConcurrentQueue<Instance> _pending = new ConcurrentQueue<Instance>();
         private readonly List<Instance> _instances = new List<Instance>();
@@ -21,7 +24,8 @@ namespace BSProfiler
         private readonly object _observeLock = new object();
         private readonly CaptureWriter _writer;
         private readonly long _startTicks;
-        private int _instanceCount, _nextId, _dropped, _index, _sampleId, _sampleGc;
+        private int _instanceCount, _nextId, _index, _sampleId, _sampleGc;
+        private long _globalLimitDropped, _perTypeLimitDropped, _typeLimitDropped;
         private double _nextScan = 30000, _scanStart;
         private bool _scanning;
         private volatile bool _disposed;
@@ -30,21 +34,59 @@ namespace BSProfiler
 
         public void Observe(object? instance, Assembly ownerAssembly)
         {
-            if (_disposed || instance == null || instance.GetType().IsValueType || _known.TryGetValue(instance, out _)) return;
-            // Do not assign a game-owned inherited receiver to a mod merely because its callback was patched.
-            if (instance.GetType().Assembly != ownerAssembly) return;
-            // Saturated receivers can run millions of times. Reject without metadata allocation or a lock.
-            if (Volatile.Read(ref _instanceCount) >= InstanceLimit) { Interlocked.Increment(ref _dropped); return; }
+            if (_disposed || instance == null || _known.TryGetValue(instance, out _)) return;
+            Type type = instance.GetType();
+            if (type.IsValueType || type.Assembly != ownerAssembly) return;
+            // Reject saturated types before the admission lock on the common path.
+            if (_budgets.TryGetValue(type, out TypeBudget budget) &&
+                Volatile.Read(ref budget.Count) >= PerTypeInstanceLimit)
+            {
+                RejectTypeInstance(budget);
+                return;
+            }
+            if (Volatile.Read(ref _instanceCount) >= InstanceLimit)
+            {
+                Interlocked.Increment(ref _globalLimitDropped);
+                return;
+            }
             lock (_observeLock)
             {
                 if (_disposed || _known.TryGetValue(instance, out _)) return;
-                if (Volatile.Read(ref _instanceCount) >= InstanceLimit) { Interlocked.Increment(ref _dropped); return; }
+                if (Volatile.Read(ref _instanceCount) >= InstanceLimit)
+                {
+                    Interlocked.Increment(ref _globalLimitDropped);
+                    return;
+                }
+                if (!_budgets.TryGetValue(type, out budget))
+                {
+                    // Type metadata is retained for this session, even after all its instances die.
+                    // Only admission creates budgets, so the limit is serialized by _observeLock.
+                    if (_budgets.Count >= TypeLimit)
+                    {
+                        Interlocked.Increment(ref _typeLimitDropped);
+                        return;
+                    }
+                    budget = new TypeBudget();
+                    _budgets.TryAdd(type, budget);
+                }
+                if (Volatile.Read(ref budget.Count) >= PerTypeInstanceLimit)
+                {
+                    RejectTypeInstance(budget);
+                    return;
+                }
                 var tracked = new Instance(++_nextId, instance,
-                    (Stopwatch.GetTimestamp() - _startTicks) * 1000.0 / Stopwatch.Frequency, GC.CollectionCount(2));
+                    (Stopwatch.GetTimestamp() - _startTicks) * 1000.0 / Stopwatch.Frequency, GC.CollectionCount(2), budget);
                 _known.Add(instance, tracked);
+                Interlocked.Increment(ref budget.Count);
                 Interlocked.Increment(ref _instanceCount);
                 _pending.Enqueue(tracked);
             }
+        }
+
+        private void RejectTypeInstance(TypeBudget budget)
+        {
+            Interlocked.Increment(ref budget.Rejected);
+            Interlocked.Increment(ref _perTypeLimitDropped);
         }
 
         public void Tick(double elapsedMs, int frame, string scene)
@@ -69,6 +111,7 @@ namespace BSProfiler
                 {
                     int last = _instances.Count - 1;
                     _instances[_index] = _instances[last]; _instances.RemoveAt(last);
+                    Interlocked.Decrement(ref tracked.Budget.Count);
                     Interlocked.Decrement(ref _instanceCount);
                 }
                 else
@@ -79,16 +122,34 @@ namespace BSProfiler
                 if ((Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency >= 0.5) break;
             }
             if (_index < _instances.Count) return;
+            // Capture one cumulative snapshot for all rows from this scan.
+            long globalDrops = Interlocked.Read(ref _globalLimitDropped);
+            long perTypeDrops = Interlocked.Read(ref _perTypeLimitDropped);
+            long typeDrops = Interlocked.Read(ref _typeLimitDropped);
+            long dropped = globalDrops + perTypeDrops + typeDrops;
             foreach (TypeSample sample in _types.Values)
             {
                 _writer.ModMemory(new ModMemoryRecord(_sampleId, _scanStart, elapsedMs, frame, scene,
                     sample.Assembly, sample.Type.FullName, sample.Alive, sample.AfterGc, sample.Destroyed,
                     sample.PreviousAlive < 0 ? (int?)null : sample.Alive - sample.PreviousAlive,
-                    sample.Fields.Length, sample.OmittedFields, sample.FieldFailures, Volatile.Read(ref _dropped)));
+                    sample.Fields.Length, sample.OmittedFields, sample.FieldFailures, dropped));
                 sample.PreviousAlive = sample.Alive;
             }
+            foreach (var pair in _budgets)
+            {
+                long rejected = Interlocked.Read(ref pair.Value.Rejected);
+                if (rejected == pair.Value.ReportedRejected) continue;
+                _writer.Event(elapsedMs, "retention-type-limit",
+                    "sample=" + _sampleId + "; assembly=" + pair.Key.Assembly.GetName().Name +
+                    "; type=" + pair.Key.FullName + "; rejected_attempts=" + rejected +
+                    "; new_rejected_attempts=" + (rejected - pair.Value.ReportedRejected));
+                pair.Value.ReportedRejected = rejected;
+            }
             _writer.Event(elapsedMs, "retention-scan-complete",
-                "sample=" + _sampleId + "; observed_instances=" + _instances.Count + "; dropped_observation_attempts=" + Volatile.Read(ref _dropped));
+                "sample=" + _sampleId + "; observed_instances=" + _instances.Count + "; dropped_observation_attempts=" + dropped +
+                "; global_limit_dropped=" + globalDrops + "; per_type_limit_dropped=" + perTypeDrops +
+                "; type_limit_dropped=" + typeDrops + "; tracked_types=" + _budgets.Count +
+                "; global_limit=" + InstanceLimit + "; per_type_limit=" + PerTypeInstanceLimit + "; type_limit=" + TypeLimit);
             _scanning = false; _nextScan = elapsedMs + 30000;
         }
 
@@ -156,14 +217,22 @@ namespace BSProfiler
 
         public void Dispose() { _disposed = true; }
 
+        private sealed class TypeBudget
+        {
+            public int Count;
+            public long Rejected;
+            public long ReportedRejected; // Only the scan thread reads/writes this baseline.
+        }
+
         private sealed class Instance
         {
             public readonly int Id, FirstGc;
             public readonly double FirstObserved;
             public readonly WeakReference Reference;
+            public readonly TypeBudget Budget;
             public long[]? PreviousCounts;
-            public Instance(int id, object target, double firstObserved, int gc)
-            { Id = id; Reference = new WeakReference(target); FirstObserved = firstObserved; FirstGc = gc; }
+            public Instance(int id, object target, double firstObserved, int gc, TypeBudget budget)
+            { Id = id; Reference = new WeakReference(target); FirstObserved = firstObserved; FirstGc = gc; Budget = budget; }
         }
 
         private sealed class TypeSample
