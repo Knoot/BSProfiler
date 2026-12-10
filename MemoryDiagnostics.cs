@@ -16,6 +16,9 @@ namespace BSProfiler
         private readonly Harmony _harmony = new Harmony("BSProfiler.memory-diagnostics");
         private readonly CaptureWriter _writer;
         private readonly long _startTicks;
+        // Shared across all memory/parser hook threads; no waiting or retries.
+        private static readonly long StackIntervalTicks = Math.Max(1L, (Stopwatch.Frequency + 7) / 8);
+        private long _nextStackTicks;
         private int _frame;
         private string _scene = "";
         private bool _disposed;
@@ -76,18 +79,37 @@ namespace BSProfiler
             Volatile.Write(ref _scene, scene);
         }
 
+        private bool TryReserveStack()
+        {
+            long now = Stopwatch.GetTimestamp();
+            long next = Interlocked.Read(ref _nextStackTicks);
+            return now >= next &&
+                Interlocked.CompareExchange(ref _nextStackTicks, now + StackIntervalTicks, next) == next;
+        }
+
         private static void Begin(out OperationState __state)
         {
             __state = default;
-            if (_active == null) return;
+            MemoryDiagnostics? active = _active;
+            if (active == null) return;
             __state.Entered = true;
             if (_depth++ != 0) return;
             try
             {
-                __state.Frame = Volatile.Read(ref _active._frame);
-                __state.Scene = Volatile.Read(ref _active._scene);
-                __state.Stack = new StackTrace(2, false).ToString();
-                if (__state.Stack.Length > 12000) __state.Stack = __state.Stack.Substring(0, 12000);
+                __state.Frame = Volatile.Read(ref active._frame);
+                __state.Scene = Volatile.Read(ref active._scene);
+                // Limit admission to one stack per 125 ms across this session.
+                // Always keep operation timing and GC evidence, even without a stack.
+                if (active.TryReserveStack())
+                {
+                    try
+                    {
+                        __state.Stack = new StackTrace(2, false).ToString();
+                        if (__state.Stack.Length > 12000) __state.Stack = __state.Stack.Substring(0, 12000);
+                    }
+                    catch { __state.Stack = "[stack unavailable: capture failed]"; }
+                }
+                else __state.Stack = "[stack omitted: rate limit]";
                 __state.Gc0 = GC.CollectionCount(0);
                 __state.Gc1 = GC.CollectionCount(1);
                 __state.Gc2 = GC.CollectionCount(2);
