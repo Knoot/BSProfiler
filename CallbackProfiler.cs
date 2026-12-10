@@ -346,6 +346,7 @@ namespace BSProfiler
             if (profiler == null || profiler._installing || Thread.CurrentThread.ManagedThreadId != profiler._mainThreadId) return;
             if (profiler._depth >= profiler._calls.Length) { profiler.DepthDropped++; return; }
             if (!profiler._samples.TryGetValue(__originalMethod, out Sample sample)) return;
+            __state.Owner = profiler;
             __state.AllocatedBytes = AllocationDiagnostics.AllocatedBytes();
             __state.Gc0 = GC.CollectionCount(0);
             __state.Gc1 = GC.CollectionCount(1);
@@ -361,16 +362,22 @@ namespace BSProfiler
         private static void End(MethodBase __originalMethod, object? __instance, TimingState __state, Exception? __exception)
         {
             CallbackProfiler? profiler = _active;
-            if (profiler == null || profiler._installing || !profiler._samples.TryGetValue(__originalMethod, out Sample sample)) return;
+            if (profiler == null || profiler._installing) return;
             if (__state.Ticks == 0)
             {
-                profiler.ObserveReceiver(__instance, sample);
+                // Untimed/background calls only need a lookup when retention is enabled.
+                if (profiler._retention != null && profiler._samples.TryGetValue(__originalMethod, out Sample observed))
+                    profiler.ObserveReceiver(__instance, observed);
                 return;
             }
             long now = Stopwatch.GetTimestamp();
+            // Reuse the prefix's sample; never consume a slot belonging to another capture or call.
+            if (!ReferenceEquals(__state.Owner, profiler) || (uint)__state.Index >= (uint)profiler._calls.Length) return;
+            ActiveCall call = profiler._calls[__state.Index];
+            if (call.CallId != __state.CallId || call.Sample == null) return;
+            Sample sample = call.Sample;
             long ticks = now - __state.Ticks;
             if (ticks < 0) return;
-            ActiveCall call = profiler._calls[__state.Index];
             ActiveCall parent = __state.Index > 0 ? profiler._calls[__state.Index - 1] : default;
             profiler._calls[__state.Index] = default;
             profiler._depth = __state.Index;
@@ -585,6 +592,7 @@ namespace BSProfiler
 
         private struct TimingState
         {
+            public CallbackProfiler? Owner;
             public long Ticks, AllocatedBytes, EntryTicks, CallId;
             public int Gc0, Gc1, Gc2, Index;
         }
