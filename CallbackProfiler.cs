@@ -173,6 +173,14 @@ namespace BSProfiler
                         continue;
                     }
                     string assemblyName = assembly.GetName().Name ?? "";
+                    if (string.Equals(assemblyName, "BSTestRunner", StringComparison.OrdinalIgnoreCase))
+                    {
+                        const string reason = "skipped: benchmark control infrastructure";
+                        catalog.Add(string.Join(",", CaptureWriter.Csv(assemblyName), "", "", CaptureWriter.Csv(source), CaptureWriter.Csv(reason), ""));
+                        Plugin.Log?.Info("BSProfiler callback discovery: " + assemblyName + "; " + reason);
+                        _writer.Event(ElapsedMs(), "callback-assembly-skipped", assemblyName + "; " + reason);
+                        continue;
+                    }
                     if (allowedAssemblies != null && !allowedAssemblies.Contains(assemblyName))
                     {
                         const string reason = "skipped: not in callback assembly allowlist";
