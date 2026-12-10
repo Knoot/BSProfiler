@@ -36,9 +36,9 @@ Stage indicates primary implementation package, not priority. All P0 requirement
 | P0.01 | B | Minimize observer impact | Planned | Move recurring formatting/work off main thread; bounded nonblocking hot path, no forced GC or gameplay patching; measure mean overhead <=0.05 ms/frame in Passive and P95/P99 impact. |
 | P0.02 | B | Self-profiling | Planned | Extend Update/hook/startup evidence with coverage, allocation, worker, queue and drop metrics; mark partial measurements. |
 | P0.03 | B | Data validity | Planned | Preserve unavailable cells and calibration; explicit metric provenance, units, phase, freshness, coverage and elapsed-vs-CPU semantics. |
-| P0.04 | B | Long-session stability | Planned | Bound queues/caches, handle overflow and I/O faults, safe shutdown; verify 2–4 hour stability. |
+| P0.04 | B | Long-session stability | In Progress | Bound queues/caches, handle overflow and I/O faults, safe shutdown; verify 2–4 hour stability. |
 | P1.01 | B | Background CSV serialization | Planned | Replace producer-side row strings with bounded owned data; audit every output path, not just frames. |
-| P1.02 | B | Disabled / Passive / Memory / Targeted / Full | In Progress | 0003 isolates Passive, Disabled, Memory and legacy Full; runtime validation pending; Targeted and independent diagnostic switches remain open. |
+| P1.02 | B | Disabled / Passive / Memory / Targeted / Full | In Progress | 0003 Passive smoke passed in VR and PCMod on 1.40.8; other modes and versions pending; Targeted and independent diagnostic switches remain open. |
 | P1.03 | C | Targeted instrumentation | Planned | Preserve IL/reflection discovery; filters, allow/deny lists, library targets, patch safety and omission reporting. |
 | P1.04 | C | Continuous mod load statistics | Planned | Add periodic timing/call counts independent of allocation and slow frames; per-thread accounting and bounded aggregation. |
 | P1.05 | D | Configurable lag classification | Planned | Budget-relative classes, absolute freeze and sustained degradation; incident coalescing and diagnostic rate limits. |
@@ -75,8 +75,8 @@ AUD-01 through AUD-11 are static findings; AUD-12 and AUD-13 are baseline data a
 
 | ID | Priority | Stage | Finding | Status |
 |---|---|---|---|---|
-| AUD-01 | P0 | B | Writer cleanup can throw; partial construction can leak opened streams | Planned |
-| AUD-02 | P0 | B | Failed writer does not account for already accepted but unwritten records | Planned |
+| AUD-01 | P0 | B | Writer cleanup can throw; partial construction can leak opened streams | Implemented / Pending validation |
+| AUD-02 | P0 | B | Failed writer does not account for already accepted but unwritten records | Implemented / Pending validation |
 | AUD-03 | P0 | C | Incremental patch installer has no explicit gameplay gate | Planned |
 | AUD-04 | P0 | B/E | Retention type metadata has no independent cap or eviction | Planned |
 | AUD-05 | P1 | B | Percentile window truncates samples without reporting coverage | Planned |
@@ -95,6 +95,7 @@ AUD-01 through AUD-11 are static findings; AUD-12 and AUD-13 are baseline data a
 |---|---|---|---|
 | A.01 | ROADMAP.md, SPECIFICATION.md, docs/BASELINE_AUDIT.md, docs/VALIDATION.md | Not run (documentation-only) | Not run; no new measurements |
 | A.02/A.04 (0002) | BSProfiler.csproj, ROADMAP.md, docs/VALIDATION.md | 1.40.8 revised build and generated manifest passed | Original 1.40.8 smoke passed; partial Update mean 0.0419 ms, P99 0.073 ms; no matched control |
-| B.01 (0003) | Plugin.cs, CaptureSettings.cs, ProfilerBehaviour.cs, MemoryTracker.cs, MemoryDiagnostics.cs, AllocationDiagnostics.cs, CallbackProfiler.cs, README.md, ROADMAP.md, docs/VALIDATION.md | Pending | Mode isolation; test all modes; no new performance measurements. Full installer gameplay gate and writer changes remain open. |
+| B.01 (0003) | Plugin.cs, CaptureSettings.cs, ProfilerBehaviour.cs, MemoryTracker.cs, MemoryDiagnostics.cs, AllocationDiagnostics.cs, CallbackProfiler.cs, README.md, ROADMAP.md, docs/VALIDATION.md | 1.40.8 passed | Passive VR and PCMod smoke passed; other modes/versions pending. |
+| B.02 (0004) | CaptureWriter.cs, ROADMAP.md, docs/VALIDATION.md | Pending | Bounded admission, shutdown, flush and loss accounting; fault and contention tests pending. |
 
 For each subsequent package record requirement IDs, changed files, base/commit, decisions, build and runtime results, overhead measurements, open assumptions, limits and remaining tasks. Record test environment and evidence location in [validation protocol](docs/VALIDATION.md). Do not label a task Validated without evidence.

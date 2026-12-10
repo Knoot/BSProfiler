@@ -6,7 +6,7 @@ Baseline commit: `6e226808cdae136794e704ae22e5283dd0f54b59` (schema 7, version 0
 
 | Beat Saber | Priority | Baseline build | Baseline launch / capture | Revised build / capture |
 |---|---|---|---|---|
-| 1.40.8 | Primary | Pass (user build log) | Smoke capture passed | 0002 build and generated manifest passed; 0003 not run |
+| 1.40.8 | Primary | Pass (user build log) | Smoke capture passed | 0002 build and generated manifest passed; 0003 Passive VR and PCMod smoke passed |
 | 1.44.1 | Required | Pass (user build log) | Not run | Not run |
 | 1.45.2 | Preserve existing compatibility | Not run | Not run | Not run |
 
@@ -152,6 +152,31 @@ Use the same game instance and build for each run; restart between modes. Back u
 - Full (explicit or legacy marker): old callback and memory instrumentation, retention and snapshot support. Wait in menu for callback installation to complete before gameplay; the inherited installer does not yet enforce a gameplay gate.
 - Where a controlled diagnostic harness is available, inspect Harmony patch owners and confirm neither BSProfiler.memory-diagnostics nor BSProfiler.callback-timing is installed in Passive/Disabled. Do not infer absence of foreign patches or prove this solely from an empty CSV.
 - Compare Passive against original schema-7 capture under matched settings; measure Update time, P95/P99, GC, loss and memory. No total overhead or long-session claim until validated.
+
+### 0003 control captures (1.40.8)
+
+User-provided local evidence, not committed raw logs. Both captures have MVID `560b3d4b-d17a-49aa-9196-dd5ebaf96ef3`, Passive mode, zero reported hooks and queue drops, 14 structurally valid CSVs and a stop event. Other modes and independent Harmony-owner inspection remain untested.
+
+| Metric (GameCore only) | VR 20261210-022537-16904 | PCMod/F8 20261210-024204-25748 |
+|---|---:|---:|
+| Rows | 48,201 | 66,272 |
+| Median frame ms | 8.332 | 6.060 |
+| P95 / P99 frame ms | 8.899 / 9.156 | 6.229 / 6.285 |
+| Mean previous Update ms | 0.034409 | 0.023853 |
+| P95 / P99 previous Update ms | 0.044 / 0.059 | 0.032 / 0.044 |
+| Max previous Update ms | 0.189 | 0.304 |
+
+PCMod: 79,755 total frames, 509.410 s to stop; 1600x900, targetFrameRate 164, reported desktop refresh 164.999 Hz, median frame interval about 6.06 ms. User reports same maps/difficulties and no leaderboard interaction at end. XR fields unavailable. Do not interpret differences between VR and PCMod as code optimization. Per-thread allocation calibration remains unavailable in both.
+
+Use PCMod/F8 for routine 5–10 minute smoke tests and repeated 30–60 minute regression tests: same maps/order, graphics, FPS settings as this control, mods, menu waits and no leaderboard interaction; restart between builds. Compare like-for-like GameCore intervals; repeat to estimate variance. VR remains necessary for XR metrics, VR-specific behavior and real 2–4 hour degradation. PCMod does not replace an external no-profiler control.
+
+## B.02 (0004) — writer lifecycle and accounting
+
+CSV headers and the 4096-entry queue capacity remain unchanged. Producers never wait for admission or disk; contention, full queue and closed/failed writer reject records. Legacy queue_dropped counts rejected submissions; new writer-status.txt records accepted, rejected, write_completed, flush_confirmed, abandoned_queued and accepted_unconfirmed. Flush confirmation means all streams successfully flushed, not durable fsync. An interrupted write or failed flush may leave partially written records; accepted_unconfirmed is conservative, not a proven loss count. Rejected is a snapshot; late rejected callbacks can occur after it. A timeout or inability to write the status file must not be interpreted as a clean capture.
+
+- Normal PCMod smoke: stop normally, parse all CSVs, verify status=completed, accepted=write_completed=flush_confirmed, accepted_unconfirmed=abandoned_queued=0. Sum data rows across the 13 writer-owned CSVs (exclude available-markers.csv and hook catalogs) and compare with accepted. Expect rejected=0 under normal load; investigate any contention/overflow.
+- In an isolated harness with a stub logger and temporary directory, exercise concurrent producers, sustained overflow, Dispose racing with producers, repeated Dispose and calls after closure. Check no exception escapes to producers, no deadlock, and accepted/confirmed accounting; late rejections are not necessarily in the status snapshot.
+- Fault tests (isolated harness, not a live game): pre-create a directory where a later CSV file is expected to trigger partial startup failure; check earlier handles are released. Inject a stream write/flush/close failure using a test-only harness or filesystem fault; verify failure reporting, closure of every stream, abandonment and conservative flush accounting. A blocked filesystem can exceed the two-second join; verify the caller logs timeout rather than claiming success. No fault tests are claimed executed yet.
 
 ## Later-stage regression tests
 
