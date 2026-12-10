@@ -50,7 +50,7 @@ namespace BSProfiler
         private readonly int _mainThreadId = Thread.CurrentThread.ManagedThreadId;
         private readonly CaptureWriter _writer;
         private readonly long _startTicks;
-        private readonly ModRetentionTracker _retention;
+        private readonly ModRetentionTracker? _retention;
         private volatile bool _installing = true;
         private double _allocationWindowStartMs;
         private int _detailCount;
@@ -61,7 +61,7 @@ namespace BSProfiler
         public int HookCount { get; private set; }
         public int FailedCount { get; private set; }
 
-        public CallbackProfiler(string directory, string gameRoot, CaptureWriter writer, long startTicks, ModRetentionTracker retention)
+        public CallbackProfiler(string directory, string gameRoot, CaptureWriter writer, long startTicks, ModRetentionTracker? retention)
         {
             _writer = writer;
             _startTicks = startTicks;
@@ -114,18 +114,27 @@ namespace BSProfiler
             var finalizer = new HarmonyMethod(typeof(CallbackProfiler).GetMethod(nameof(End), BindingFlags.NonPublic | BindingFlags.Static));
             var catalog = _catalog;
             var slice = Stopwatch.StartNew();
-            // Optional exact simple-name allowlist. A missing file preserves legacy Full;
-            // an existing empty file deliberately selects no callback assemblies.
-            string allowPath = Path.Combine(Path.GetDirectoryName(directory)!, "callback-assemblies.txt");
+            // Targeted selection is validated before creating the capture object; never fall back to Full.
             HashSet<string>? allowedAssemblies = null;
-            try
+            if (Plugin.Mode == CaptureMode.Targeted)
             {
-                allowedAssemblies = new HashSet<string>(File.ReadAllLines(allowPath)
-                    .Select(line => line.Trim()).Where(line => line.Length != 0 && !line.StartsWith("#", StringComparison.Ordinal)),
-                    StringComparer.OrdinalIgnoreCase);
+                allowedAssemblies = Plugin.TargetedAssemblies;
+                if (allowedAssemblies == null || allowedAssemblies.Count == 0)
+                    throw new InvalidDataException("Targeted callback selection is missing or empty.");
             }
-            catch (FileNotFoundException) { }
-            catch (DirectoryNotFoundException) { }
+            else
+            {
+                // Full keeps its optional allowlist; an existing empty file selects no assemblies.
+                string allowPath = Path.Combine(Path.GetDirectoryName(directory)!, "callback-assemblies.txt");
+                try
+                {
+                    allowedAssemblies = new HashSet<string>(File.ReadAllLines(allowPath)
+                        .Select(line => line.Trim()).Where(line => line.Length != 0 && !line.StartsWith("#", StringComparison.Ordinal)),
+                        StringComparer.OrdinalIgnoreCase);
+                }
+                catch (FileNotFoundException) { }
+                catch (DirectoryNotFoundException) { }
+            }
             var selectedAssemblies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string selection = allowedAssemblies == null ? "unrestricted (quarantine applies)" :
                 "allowlist: " + string.Join(", ", allowedAssemblies.OrderBy(name => name, StringComparer.OrdinalIgnoreCase));
@@ -409,7 +418,7 @@ namespace BSProfiler
 
         private void ObserveReceiver(object? instance, Sample sample)
         {
-            try { _retention.Observe(instance, sample.Descriptor.OwnerAssembly!); }
+            try { _retention?.Observe(instance, sample.Descriptor.OwnerAssembly!); }
             catch { } // Observation must preserve the original callback and exception.
         }
 

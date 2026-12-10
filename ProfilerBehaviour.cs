@@ -78,7 +78,7 @@ namespace BSProfiler
         private string _incidentScene = "";
         private bool _stopped;
         private string? _captureDirectory;
-        private bool _fullCallbacks;
+        private bool _callbackTracing;
         private readonly List<EventRecord> _startupEvents = new List<EventRecord>();
 
         private void Awake()
@@ -94,8 +94,11 @@ namespace BSProfiler
                 string directory = Path.Combine(root, "UserData", "BSProfiler", _startUtc.ToString("yyyyMMdd-HHmmss") + "-" + _process.Id);
                 Directory.CreateDirectory(directory);
                 _captureDirectory = directory;
-                _fullCallbacks = Plugin.Mode == CaptureMode.Full;
-                bool memoryDiagnostics = Plugin.Mode == CaptureMode.Memory || _fullCallbacks;
+                bool full = Plugin.Mode == CaptureMode.Full;
+                bool targeted = Plugin.Mode == CaptureMode.Targeted;
+                _callbackTracing = full || targeted;
+                bool memoryDiagnostics = Plugin.Mode == CaptureMode.Memory || full || (targeted && Plugin.TargetedMemory);
+                bool retention = full || (targeted && Plugin.TargetedRetention);
                 Plugin.Log?.Info("BSProfiler bootstrap started");
                 StartupPhase("recorder-discovery", () => DiscoverMetrics(directory));
                 StartupPhase("frame-recorders", () =>
@@ -104,16 +107,16 @@ namespace BSProfiler
                     _gpuRecorder = new ProfilerRecorder("GPU Frame Time", options: ProfilerRecorderOptions.Default | ProfilerRecorderOptions.StartImmediately);
                 });
                 StartupPhase("capture-writer", () => _writer = new CaptureWriter(directory, FrameHeader(), _metrics.Count));
-                StartupPhase("memory-tracker", () => _memoryTracker = new MemoryTracker(_writer!, _startTicks, _startUtc, _fullCallbacks, memoryDiagnostics));
-                if (_fullCallbacks)
-                    StartupPhase("callback-setup", () => _callbackProfiler = new CallbackProfiler(directory, root, _writer!, _startTicks, _memoryTracker!.Retention!));
+                StartupPhase("memory-tracker", () => _memoryTracker = new MemoryTracker(_writer!, _startTicks, _startUtc, retention, memoryDiagnostics));
+                if (_callbackTracing)
+                    StartupPhase("callback-setup", () => _callbackProfiler = new CallbackProfiler(directory, root, _writer!, _startTicks, _memoryTracker!.Retention));
                 if (memoryDiagnostics)
                     StartupPhase("memory-parser-hooks", () => _memoryDiagnostics = new MemoryDiagnostics(_writer!, _startTicks));
                 foreach (EventRecord row in _startupEvents) _writer!.Event(row);
                 _startupEvents.Clear();
                 WriteSession(directory);
-                Plugin.Log?.Info(_fullCallbacks
-                    ? "BSProfiler full callback tracing explicitly enabled; incremental hook installation adds CPU and GC overhead"
+                Plugin.Log?.Info(_callbackTracing
+                    ? "BSProfiler " + Plugin.Mode + " callback tracing explicitly enabled; incremental hook installation adds CPU and GC overhead"
                     : "BSProfiler " + Plugin.Mode + " capture; callback instrumentation disabled");
                 Plugin.Log?.Info("BSProfiler memory hooks: " + (_memoryDiagnostics?.HookCount ?? 0) + " installed, " + (_memoryDiagnostics?.FailedCount ?? 0) + " failed");
                 if (!AllocationDiagnostics.AllocationCounterAvailable)
@@ -128,7 +131,7 @@ namespace BSProfiler
                 SceneManager.sceneUnloaded += SceneUnloaded;
                 Application.logMessageReceivedThreaded += LogReceived;
                 Plugin.Log?.Info("BSProfiler capture: " + directory);
-                if (_fullCallbacks) StartCoroutine(_callbackProfiler!.InstallRoutine(() =>
+                if (_callbackTracing) StartCoroutine(_callbackProfiler!.InstallRoutine(() =>
                 {
                     if (_stopped) return;
                     WriteSession(directory);
@@ -196,7 +199,10 @@ namespace BSProfiler
             session.AppendLine("Memory/parser instrumentation enabled: " + (_memoryDiagnostics != null));
             session.AppendLine("Callback receiver retention enabled: " + (_memoryTracker?.Retention != null));
             session.AppendLine("Snapshot requests enabled: " + (_memoryTracker?.SnapshotRequestsEnabled ?? false));
-            session.AppendLine("Full callback tracing enabled: " + _fullCallbacks);
+            session.AppendLine("Full callback tracing enabled: " + (Plugin.Mode == CaptureMode.Full));
+            session.AppendLine("Callback tracing enabled: " + _callbackTracing);
+            if (Plugin.Mode == CaptureMode.Targeted)
+                session.AppendLine("Targeted callback assemblies: " + string.Join(", ", Plugin.TargetedAssemblies!.OrderBy(name => name, StringComparer.OrdinalIgnoreCase)));
             if (_process != null)
             {
                 try
@@ -208,8 +214,8 @@ namespace BSProfiler
                 catch (Exception ex) { session.AppendLine("Process start unavailable: " + ex.GetType().Name); }
             }
             session.AppendLine("Callback installation complete: " + (_callbackProfiler?.InstallationComplete ?? false));
-            session.AppendLine(_fullCallbacks
-                ? "Full callback setup is incremental on the main thread, soft 2 ms work slices; individual discovery/patch operations can exceed the slice. Callback startup coverage is partial until callback-install-finished. Installation and active hooks can create CPU/GC stalls; do not treat their cost as normal game behavior."
+            session.AppendLine(_callbackTracing
+                ? "Callback setup is incremental on the main thread, soft 2 ms work slices; individual discovery/patch operations can exceed the slice. Callback startup coverage is partial until callback-install-finished. Installation and active hooks can create CPU/GC stalls; do not treat their cost as normal game behavior."
                 : "Callback instrumentation is disabled. Callback/assembly attribution, callback allocation, frame-evidence and callback receiver retention are unavailable. Frame/native markers, GC, process memory, startup phases and scene/log events remain active.");
             session.AppendLine("Select a mode in UserData/BSProfiler/mode.txt before launch. With no mode.txt, full-callbacks.enabled still selects Full; otherwise Passive. Early process/IPA loading before capture requires game logs or an external trace.");
             session.AppendLine("Main thread ID: " + System.Threading.Thread.CurrentThread.ManagedThreadId);
@@ -244,7 +250,7 @@ namespace BSProfiler
             session.AppendLine("Memory trends: every second and on observed GC; Windows GetProcessMemoryInfo reports resident/private committed memory, blanks on failure.");
             if (_memoryTracker?.Retention != null)
             {
-                session.AppendLine("Mod retention: weak callback receiver observations, including background receivers; direct instance fields every 30 seconds, 8192 instance / 32 reference-field limits.");
+                session.AppendLine("Mod retention: weak callback receiver observations, including background receivers; direct instance fields every 30 seconds, 8192 instance / 256 per type / 512 types / 32 reference-field limits.");
                 session.AppendLine("Retention scan: max four instances / soft 0.5 ms per frame; field counts are not retained heap sizes or proof of a leak; shared native references can repeat.");
             }
             session.AppendLine("Static roots and arbitrary object graphs require heap snapshots; no forced GC or global collection-policy changes.");

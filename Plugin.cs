@@ -1,4 +1,5 @@
 using System.IO;
+using System.Collections.Generic;
 using IPA;
 using UnityEngine;
 
@@ -11,6 +12,9 @@ namespace BSProfiler
         private GameObject? _owner;
         internal static CaptureMode Mode { get; private set; } = CaptureMode.Passive;
         internal static string ModeSource { get; private set; } = "default";
+        internal static HashSet<string>? TargetedAssemblies { get; private set; }
+        internal static bool TargetedMemory { get; private set; }
+        internal static bool TargetedRetention { get; private set; }
 
         [Init]
         public void Init(IPA.Logging.Logger logger) => Log = logger;
@@ -21,8 +25,15 @@ namespace BSProfiler
             try
             {
                 string root = Path.GetDirectoryName(Application.dataPath) ?? Application.dataPath;
-                Mode = CaptureSettings.Load(Path.Combine(root, "UserData", "BSProfiler"), out string source);
+                string directory = Path.Combine(root, "UserData", "BSProfiler");
+                Mode = CaptureSettings.Load(directory, out string source);
                 ModeSource = source;
+                if (Mode == CaptureMode.Targeted)
+                {
+                    TargetedAssemblies = CaptureSettings.LoadTargetedAssemblies(directory);
+                    TargetedMemory = File.Exists(Path.Combine(directory, "targeted-memory.enabled"));
+                    TargetedRetention = File.Exists(Path.Combine(directory, "targeted-retention.enabled"));
+                }
             }
             catch (System.Exception ex)
             {

@@ -1,9 +1,10 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 
 namespace BSProfiler
 {
-    internal enum CaptureMode { Disabled, Passive, Memory, Full }
+    internal enum CaptureMode { Disabled, Passive, Memory, Full, Targeted }
 
     internal static class CaptureSettings
     {
@@ -21,8 +22,23 @@ namespace BSProfiler
             if (string.Equals(value, "Memory", StringComparison.OrdinalIgnoreCase)) return CaptureMode.Memory;
             if (string.Equals(value, "Full", StringComparison.OrdinalIgnoreCase)) return CaptureMode.Full;
 
-            // Targeted is not implemented yet. Invalid explicit settings never fall back to Full.
-            throw new InvalidDataException("mode.txt must contain Disabled, Passive, Memory or Full. Targeted is not implemented.");
+            if (string.Equals(value, "Targeted", StringComparison.OrdinalIgnoreCase)) return CaptureMode.Targeted;
+
+            // Invalid explicit settings never fall back to Full.
+            throw new InvalidDataException("mode.txt must contain Disabled, Passive, Memory, Targeted or Full.");
+        }
+
+        public static HashSet<string> LoadTargetedAssemblies(string directory)
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string line in File.ReadAllLines(Path.Combine(directory, "callback-assemblies.txt")))
+            {
+                string name = line.Trim();
+                if (name.Length != 0 && !name.StartsWith("#", StringComparison.Ordinal)) names.Add(name);
+            }
+            if (names.Count == 0)
+                throw new InvalidDataException("Targeted requires a nonempty callback-assemblies.txt (assembly simple names, one per line).");
+            return names;
         }
 
         private static CaptureMode Legacy(string directory, out string source)
