@@ -29,7 +29,7 @@ namespace BSProfiler
         {
             _writer = writer;
             _startTicks = startTicks;
-            _active = this;
+            Volatile.Write(ref _active, this);
             try { Install(); }
             catch { Dispose(); throw; }
         }
@@ -90,10 +90,11 @@ namespace BSProfiler
         private static void Begin(out OperationState __state)
         {
             __state = default;
-            MemoryDiagnostics? active = _active;
+            MemoryDiagnostics? active = Volatile.Read(ref _active);
             if (active == null) return;
             __state.Entered = true;
             if (_depth++ != 0) return;
+            __state.Owner = active;
             try
             {
                 __state.Frame = Volatile.Read(ref active._frame);
@@ -122,8 +123,10 @@ namespace BSProfiler
         {
             if (!__state.Entered) return;
             _depth--;
-            MemoryDiagnostics? active = _active;
-            if (active == null || __state.Ticks == 0) return;
+            // Never attribute an in-flight operation to a replacement capture.
+            MemoryDiagnostics? active = __state.Owner;
+            if (active == null || __state.Ticks == 0 ||
+                !ReferenceEquals(active, Volatile.Read(ref _active))) return;
             long now = Stopwatch.GetTimestamp();
             try
             {
@@ -145,7 +148,7 @@ namespace BSProfiler
         {
             if (_disposed) return;
             _disposed = true;
-            _active = null;
+            Interlocked.CompareExchange(ref _active, null, this);
             try { if (!processQuitting) _harmony.UnpatchSelf(); }
             catch (Exception ex) { Plugin.Log?.Error("BSProfiler memory hook cleanup failed: " + ex); }
         }
@@ -153,6 +156,7 @@ namespace BSProfiler
         private struct OperationState
         {
             public bool Entered;
+            public MemoryDiagnostics? Owner;
             public long Ticks;
             public int Gc0, Gc1, Gc2;
             public string? Stack;
