@@ -35,6 +35,8 @@ namespace BSProfiler
         private ProfilerRecorder _cpuRecorder;
         private ProfilerRecorder _gpuRecorder;
         private CaptureWriter? _writer;
+        private BeatmapSelectionObserver? _selectionObserver;
+        private bool _selectionObserverInitAttempted;
         private CallbackProfiler? _callbackProfiler;
         private MemoryDiagnostics? _memoryDiagnostics;
         private MemoryTracker? _memoryTracker;
@@ -247,6 +249,8 @@ namespace BSProfiler
             session.AppendLine("CPU main recorder: " + _cpuRecorder.Valid);
             session.AppendLine("GPU span recorder: " + _gpuRecorder.Valid);
             session.AppendLine("Tracked markers: " + string.Join(", ", _metrics.Select(metric => metric.Name)));
+            session.AppendLine("Beatmap selection observer: " + (_selectionObserver?.Status ?? (_selectionObserverInitAttempted ? "unavailable" : "waiting for MainMenu")));
+            session.AppendLine("Beatmap selection: JSON notifications in events.csv; list/content/difficulty sources are distinct, not necessarily user clicks; late-created controllers may be missed.");
             session.AppendLine("Callback hooks: " + (_callbackProfiler?.HookCount ?? 0));
             session.AppendLine("Callback hook failures: " + (_callbackProfiler?.FailedCount ?? 0));
             session.AppendLine("General delegate/UI hooks: " + (_callbackProfiler?.ExtraHooks ?? 0) +
@@ -320,6 +324,12 @@ namespace BSProfiler
                 RefreshDisplay();
             }
 
+            if (!_selectionObserverInitAttempted && _scene == "MainMenu")
+            {
+                _selectionObserverInitAttempted = true;
+                _selectionObserver = BeatmapSelectionObserver.Create(_writer, _startTicks);
+            }
+            _selectionObserver?.Tick(elapsedMs, _scene);
             _manualStutterMarker?.Tick(_writer, _startTicks, Time.frameCount, _scene,
                 _scene == "GameCore" && Application.isFocused && _display != null && _display.running);
             double cpuMs = ReadMilliseconds(ref _cpuRecorder);
@@ -532,6 +542,7 @@ namespace BSProfiler
         {
             _manualStutterMarker?.Reset();
             _scene = current.name;
+            if (_scene != "MainMenu") _selectionObserver?.LeaveMenu();
             _writer?.Event(ElapsedMs(), "scene", previous.name + " -> " + current.name);
         }
 
@@ -569,6 +580,7 @@ namespace BSProfiler
             Application.logMessageReceivedThreaded -= LogReceived;
             _gameplaySession?.Dispose();
             CloseIncident();
+            _selectionObserver?.Dispose();
             WriteSummary(ElapsedMs());
             _writer?.Event(ElapsedMs(), "stop", "Capture stopped");
             if (_captureDirectory != null)
