@@ -79,6 +79,8 @@ namespace BSProfiler
         private bool _stopped;
         private string? _captureDirectory;
         private bool _callbackTracing;
+        private ManualStutterMarker? _manualStutterMarker;
+        private string _manualStutterStatus = "disabled (not configured)";
         private readonly List<EventRecord> _startupEvents = new List<EventRecord>();
 
         private void Awake()
@@ -107,6 +109,8 @@ namespace BSProfiler
                     _gpuRecorder = new ProfilerRecorder("GPU Frame Time", options: ProfilerRecorderOptions.Default | ProfilerRecorderOptions.StartImmediately);
                 });
                 StartupPhase("capture-writer", () => _writer = new CaptureWriter(directory, FrameHeader(), _metrics.Count));
+                StartupPhase("manual-stutter-input", () => _manualStutterMarker = ManualStutterMarker.Load(
+                    Path.Combine(root, "UserData", "BSProfiler"), out _manualStutterStatus));
                 StartupPhase("memory-tracker", () => _memoryTracker = new MemoryTracker(_writer!, _startTicks, _startUtc, retention, memoryDiagnostics));
                 if (_callbackTracing)
                     StartupPhase("callback-setup", () => _callbackProfiler = new CallbackProfiler(directory, root, _writer!, _startTicks, _memoryTracker!.Retention));
@@ -196,6 +200,8 @@ namespace BSProfiler
             session.AppendLine("Capture schema: 7");
             session.AppendLine("Profiling mode: " + Plugin.Mode);
             session.AppendLine("Profiling mode source: " + Plugin.ModeSource);
+            session.AppendLine("Manual stutter input: " + _manualStutterStatus);
+            session.AppendLine("Manual stutter markers are observed input timestamps, not measured stutter onset; no live incident analysis or input suppression.");
             session.AppendLine("Memory/parser instrumentation enabled: " + (_memoryDiagnostics != null));
             session.AppendLine("Callback receiver retention enabled: " + (_memoryTracker?.Retention != null));
             session.AppendLine("Snapshot requests enabled: " + (_memoryTracker?.SnapshotRequestsEnabled ?? false));
@@ -304,6 +310,8 @@ namespace BSProfiler
                 RefreshDisplay();
             }
 
+            _manualStutterMarker?.Tick(_writer, _startTicks, Time.frameCount, _scene,
+                _scene == "GameCore" && Application.isFocused && _display != null && _display.running);
             double cpuMs = ReadMilliseconds(ref _cpuRecorder);
             double gpuMs = ReadMilliseconds(ref _gpuRecorder);
             double xrAppGpuMs = double.NaN;
@@ -512,6 +520,7 @@ namespace BSProfiler
 
         private void SceneChanged(Scene previous, Scene current)
         {
+            _manualStutterMarker?.Reset();
             _scene = current.name;
             _writer?.Event(ElapsedMs(), "scene", previous.name + " -> " + current.name);
         }
@@ -522,8 +531,11 @@ namespace BSProfiler
         private void SceneUnloaded(Scene scene) => _writer?.Event(
             ElapsedMs(), "scene-unloaded", scene.name);
 
-        private void OnApplicationFocus(bool focused) => _writer?.Event(
-            ElapsedMs(), "focus", focused ? "Focused" : "Unfocused");
+        private void OnApplicationFocus(bool focused)
+        {
+            _manualStutterMarker?.Reset();
+            _writer?.Event(ElapsedMs(), "focus", focused ? "Focused" : "Unfocused");
+        }
 
         private void LogReceived(string message, string stackTrace, LogType type)
         {
