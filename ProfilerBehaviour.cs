@@ -79,6 +79,8 @@ namespace BSProfiler
         private bool _stopped;
         private string? _captureDirectory;
         private bool _callbackTracing;
+        private GameplaySessionObserver? _gameplaySession;
+        private bool _gameplaySessionInitAttempted;
         private ManualStutterMarker? _manualStutterMarker;
         private string _manualStutterStatus = "disabled (not configured)";
         private readonly List<EventRecord> _startupEvents = new List<EventRecord>();
@@ -200,6 +202,8 @@ namespace BSProfiler
             session.AppendLine("Capture schema: 7");
             session.AppendLine("Profiling mode: " + Plugin.Mode);
             session.AppendLine("Profiling mode source: " + Plugin.ModeSource);
+            session.AppendLine("Gameplay session observer: " + (_gameplaySession?.Status ?? (_gameplaySessionInitAttempted ? "unavailable" : "waiting for MainMenu")));
+            session.AppendLine("Gameplay attempt events: JSON detail in events.csv; observed standard transition binding and result, not a replay or exact audio start.");
             session.AppendLine("Manual stutter input: " + _manualStutterStatus);
             session.AppendLine("Manual stutter markers are observed input timestamps, not measured stutter onset; no live incident analysis or input suppression.");
             session.AppendLine("Memory/parser instrumentation enabled: " + (_memoryDiagnostics != null));
@@ -298,6 +302,12 @@ namespace BSProfiler
             double lateToUpdateMs = _lastLateTicks > _lastFrameTicks && _lastFrameTicks != 0
                 ? (nowTicks - _lastLateTicks) * 1000.0 / Stopwatch.Frequency : double.NaN;
             _lastFrameTicks = nowTicks;
+            if (!_gameplaySessionInitAttempted && _scene == "MainMenu")
+            {
+                _gameplaySessionInitAttempted = true;
+                _gameplaySession = GameplaySessionObserver.Create(_writer, _startTicks);
+            }
+            _gameplaySession?.Tick(elapsedMs, _scene);
             _memoryDiagnostics?.SetFrame(Time.frameCount, _scene);
             _memoryTracker?.Tick(elapsedMs, Time.frameCount, _scene);
             _monoUsedBytes = _memoryTracker?.MonoUsed ?? 0;
@@ -557,6 +567,7 @@ namespace BSProfiler
             SceneManager.sceneLoaded -= SceneLoaded;
             SceneManager.sceneUnloaded -= SceneUnloaded;
             Application.logMessageReceivedThreaded -= LogReceived;
+            _gameplaySession?.Dispose();
             CloseIncident();
             WriteSummary(ElapsedMs());
             _writer?.Event(ElapsedMs(), "stop", "Capture stopped");
