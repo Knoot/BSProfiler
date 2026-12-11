@@ -15,7 +15,8 @@ namespace BSProfiler
         private readonly string _binding;
         private InputDevice _device;
         private double _nextLookupMs;
-        private bool? _available;
+        private enum InputState { Unknown, OutsideGameCore, DisplayNotRunning, DeviceUnavailable, FeatureUnavailable, Ready, Failed }
+        private InputState _state;
         private bool _armed;
         private bool _pressed;
         private double _firstMs = -1;
@@ -78,15 +79,25 @@ namespace BSProfiler
             _firstMs = -1;
         }
 
-        public void Tick(CaptureWriter writer, long startTicks, int frame, string scene, bool eligible)
+        private void ReportState(CaptureWriter writer, double nowMs, InputState state)
+        {
+            if (_state == state) return;
+            _state = state;
+            writer.Event(nowMs, "manual-stutter-input", _binding + "; state=" + state +
+                "; available=" + (state == InputState.Ready));
+        }
+
+        public void Tick(CaptureWriter writer, long startTicks, int frame, string scene, bool displayRunning)
         {
             if (_failed) return;
-            if (!eligible)
+            double nowMs = (Stopwatch.GetTimestamp() - startTicks) * 1000.0 / Stopwatch.Frequency;
+            // Desktop mirror focus is not VR input focus. Never use Application.isFocused here.
+            if (scene != "GameCore" || !displayRunning)
             {
                 Reset();
+                ReportState(writer, nowMs, scene != "GameCore" ? InputState.OutsideGameCore : InputState.DisplayNotRunning);
                 return;
             }
-            double nowMs = (Stopwatch.GetTimestamp() - startTicks) * 1000.0 / Stopwatch.Frequency;
             try
             {
                 if (!_device.isValid && nowMs >= _nextLookupMs)
@@ -96,14 +107,12 @@ namespace BSProfiler
                     _device = InputDevices.GetDeviceAtXRNode(_hand);
                 }
                 bool down = false;
-                bool available = _device.isValid && _device.TryGetFeatureValue(_button, out down);
+                bool deviceValid = _device.isValid;
+                bool available = deviceValid && _device.TryGetFeatureValue(_button, out down);
                 // Time of the sampled state, not the physical button event.
                 nowMs = (Stopwatch.GetTimestamp() - startTicks) * 1000.0 / Stopwatch.Frequency;
-                if (_available != available)
-                {
-                    _available = available;
-                    writer.Event(nowMs, "manual-stutter-input", _binding + "; available=" + available);
-                }
+                ReportState(writer, nowMs, available ? InputState.Ready :
+                    deviceValid ? InputState.FeatureUnavailable : InputState.DeviceUnavailable);
                 if (!available)
                 {
                     Reset();
@@ -135,6 +144,7 @@ namespace BSProfiler
             {
                 _failed = true;
                 Reset();
+                ReportState(writer, nowMs, InputState.Failed);
                 writer.Event(nowMs, "manual-stutter-input", _binding + "; disabled after input error: " + ex.GetType().Name);
             }
         }

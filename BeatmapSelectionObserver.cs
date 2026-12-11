@@ -171,26 +171,60 @@ namespace BSProfiler
             try
             {
                 bool list = source == "list";
-                object? level = list ? listLevel : _level.GetValue(sender);
-                string? id = level == null ? null : _levelId.GetValue(level) as string;
-                string? name = level == null ? null : _songName.GetValue(level) as string;
-                string? keyId = null, characteristic = null, difficulty = null;
-                if (!list && level != null)
+                int frame = Time.frameCount;
+                long sequence = ++_sequence;
+                int? controllerId = null;
+                string? id = null, name = null, keyId = null, characteristic = null, difficulty = null;
+                string stage = "controllerId";
+                string? readError = null;
+                try
                 {
-                    object? key = _key.GetValue(sender);
-                    if (key != null)
+                    if (sender is Object controller && controller != null) controllerId = controller.GetInstanceID();
+                    stage = "beatmapLevel";
+                    object? level = list ? listLevel : _level.GetValue(sender);
+                    if (level != null)
                     {
-                        keyId = _keyLevelId.GetValue(key) as string;
-                        // A previous key can still be visible while the new level is loading.
-                        // Keep that mismatch explicit rather than assigning its difficulty to the new map.
-                        if (!string.IsNullOrEmpty(id) && string.Equals(id, keyId, StringComparison.OrdinalIgnoreCase))
+                        stage = "levelID";
+                        id = _levelId.GetValue(level) as string;
+                        stage = "songName";
+                        name = _songName.GetValue(level) as string;
+                    }
+                    if (!list && level != null)
+                    {
+                        stage = "beatmapKey";
+                        object? key = _key.GetValue(sender);
+                        if (key != null)
                         {
-                            object? characteristicObject = _characteristic.GetValue(key);
-                            if (characteristicObject is Object unity && unity != null)
-                                characteristic = _characteristicName.GetValue(characteristicObject) as string;
-                            if (!string.IsNullOrEmpty(characteristic)) difficulty = Convert.ToString(_difficulty.GetValue(key), CultureInfo.InvariantCulture);
+                            stage = "keyLevelId";
+                            keyId = _keyLevelId.GetValue(key) as string;
+                            // A previous key can still be visible while the new level is loading.
+                            if (!string.IsNullOrEmpty(id) && string.Equals(id, keyId, StringComparison.OrdinalIgnoreCase))
+                            {
+                                stage = "beatmapCharacteristic";
+                                object? characteristicObject = _characteristic.GetValue(key);
+                                if (characteristicObject is Object unity && unity != null)
+                                {
+                                    stage = "serializedName";
+                                    characteristic = _characteristicName.GetValue(characteristicObject) as string;
+                                }
+                                if (!string.IsNullOrEmpty(characteristic))
+                                {
+                                    stage = "difficulty";
+                                    difficulty = Convert.ToString(_difficulty.GetValue(key), CultureInfo.InvariantCulture);
+                                }
+                            }
                         }
                     }
+                }
+                catch (Exception ex)
+                {
+                    // Content changes can arrive before the detail view has a valid key.
+                    // Preserve the notification and all successfully read fields, never borrow an old key.
+                    Exception cause = ex;
+                    while (cause is TargetInvocationException invocation && invocation.InnerException != null)
+                        cause = invocation.InnerException;
+                    readError = cause.GetType().Name + ": " + cause.Message;
+                    if (readError.Length > 1024) readError = readError.Substring(0, 1024);
                 }
                 string? hash = null;
                 if (id != null && id.Length == 53 && id.StartsWith("custom_level_", StringComparison.OrdinalIgnoreCase))
@@ -200,11 +234,15 @@ namespace BSProfiler
                     foreach (char c in candidate) if (!Uri.IsHexDigit(c)) { valid = false; break; }
                     if (valid) hash = candidate;
                 }
-                var detail = new Detail().Add("schema", 1).Add("selectionId", ++_sequence).Add("frame", Time.frameCount)
-                    .Add("source", source).Add("controllerId", (sender as Object)?.GetInstanceID())
+                var detail = new Detail().Add("schema", 1).Add("selectionId", sequence).Add("frame", frame)
+                    .Add("source", source).Add("controllerId", controllerId)
                     .Add("levelId", id).Add("hash", hash).Add("songName", name).Add("keyLevelId", keyId)
-                    .Add("characteristic", characteristic).Add("difficulty", difficulty).Add("contentType", content);
+                    .Add("characteristic", characteristic).Add("difficulty", difficulty).Add("contentType", content)
+                    .Add("readStatus", readError == null ? "ok" : "partial")
+                    .Add("readStage", readError == null ? null : stage).Add("readError", readError);
                 _writer.Event(observed, "beatmap-selection", detail.Finish());
+                if (readError != null)
+                    _writer.Event(observed, "selection-observer-read-error", source + "; selectionId=" + sequence + "; stage=" + stage + "; " + readError);
             }
             catch (Exception ex)
             {

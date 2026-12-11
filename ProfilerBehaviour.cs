@@ -208,6 +208,8 @@ namespace BSProfiler
             session.AppendLine("Gameplay attempt events: JSON detail in events.csv; observed standard transition binding and result, not a replay or exact audio start.");
             session.AppendLine("Manual stutter input: " + _manualStutterStatus);
             session.AppendLine("Manual stutter markers are observed input timestamps, not measured stutter onset; no live incident analysis or input suppression.");
+            session.AppendLine("Manual stutter input gated by GameCore and running XR display, not desktop focus; input state changes in events.csv.");
+            session.AppendLine("XR metrics are raw provider-reported values; success/zero does not establish validity. Verify compositor timings and counters against runtime telemetry.");
             session.AppendLine("Memory/parser instrumentation enabled: " + (_memoryDiagnostics != null));
             session.AppendLine("Callback receiver retention enabled: " + (_memoryTracker?.Retention != null));
             session.AppendLine("Snapshot requests enabled: " + (_memoryTracker?.SnapshotRequestsEnabled ?? false));
@@ -331,7 +333,7 @@ namespace BSProfiler
             }
             _selectionObserver?.Tick(elapsedMs, _scene);
             _manualStutterMarker?.Tick(_writer, _startTicks, Time.frameCount, _scene,
-                _scene == "GameCore" && Application.isFocused && _display != null && _display.running);
+                _display != null && _display.running);
             double cpuMs = ReadMilliseconds(ref _cpuRecorder);
             double gpuMs = ReadMilliseconds(ref _gpuRecorder);
             double xrAppGpuMs = double.NaN;
@@ -554,7 +556,7 @@ namespace BSProfiler
 
         private void OnApplicationFocus(bool focused)
         {
-            _manualStutterMarker?.Reset();
+            // Desktop focus is independent of the headset; keep the XR click sequence intact.
             _writer?.Event(ElapsedMs(), "focus", focused ? "Focused" : "Unfocused");
         }
 
